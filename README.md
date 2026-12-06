@@ -1,9 +1,6 @@
 # Mandrel
 
-A browser tool for making retro "racetrack" line art as SVG: bundles of parallel colored lines
-that run straight and turn through rounded or angled corners, with the spacing kept even through every turn.
-
-Everything runs client-side as static files (vanilla JS modules, no build step), so it can be hosted on GitHub Pages.
+Customizable SVG retro line generator. 
 
 ## Features
 
@@ -34,8 +31,5 @@ npm test           # geometry/render unit tests (node --test, no dependencies)
 
 Each bundle is a centerline polyline. Line *i* of *n* sits at offset `(i − (n−1)/2) × (strokeWidth + spacing)`.
 Offsetting straight segments gives straight segments, and offsetting circular fillets gives concentric arcs, so every line is an exact `M/L/A` path rather than an approximation.
-The rounded-turn radius is measured on the innermost line (its center, or its inside edge with *Inner radius at line edge*). When fillets would overlap on a short segment, they are clamped, and the panel shows the radius that actually fits.
-Clamping gives up each fillet's excess radius first, so a large turn can't squeeze its neighbour below the size where the inner lines would collapse.
-
-A bundle *folds* when a turn is too tight for its width: the segment between two turns is shorter than the turns need at the innermost line, a rounded turn can't keep its innermost line's radius at 0 or more, or an angled turn is sharper than 160°. The inside lines then run backwards and draw loops and crossed stripes. Edits that would make a bundle fold are refused: a dragged point stops at the last position that doesn't fold, and slider, nudge and delete changes are undone, with a short notice each time. Designs that already fold, such as older saved ones, can still be edited.
+The rounded-turn radius is measured on the innermost line (its center, or its inside edge with *Inner radius at line edge*), which means inner lines can never fold back on themselves. When fillets would overlap on a short segment, they are clamped, and the panel shows the radius that actually fits.
 See [js/geometry.js](js/geometry.js).
