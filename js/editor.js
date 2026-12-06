@@ -7,7 +7,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const GRID = 20;
 const DRAG_THRESHOLD_PX = 3;
 
-let stage, artDefs, ghost, art, overlay, hint;
+let stage, artDefs, ghost, art, overlay, hint, slideX, slideY;
 let drag = null;
 let dragSeq = 0;
 
@@ -46,6 +46,59 @@ export function renderStage() {
   renderOverlay();
 }
 
+const SLIDER_GAP_PX = 8;
+
+/** Center of a bundle's turn-point bounding box. */
+function bundleCenter(b) {
+  const xs = b.points.map((p) => p.x);
+  const ys = b.points.map((p) => p.y);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+}
+
+/** Show the X/Y sliders beside the canvas frame for the selected bundle, and sync their values. */
+function syncSliders() {
+  const b = store.selectedBundle();
+  slideX.hidden = slideY.hidden = !b;
+  if (!b) return;
+  const { width: W, height: H } = store.getDesign().canvas;
+  const frame = $('canvas-frame').getBoundingClientRect();
+  const wrap = stage.parentElement.getBoundingClientRect();
+  // Extend each track by half a thumb at both ends so the thumb center lines up with canvas coordinates.
+  const thumb = slideX.offsetHeight;
+  const left = frame.left - wrap.left;
+  const top = frame.top - wrap.top;
+  Object.assign(slideX.style, {
+    left: `${left - thumb / 2}px`,
+    width: `${frame.width + thumb}px`,
+    top: `${top + frame.height + SLIDER_GAP_PX}px`,
+  });
+  Object.assign(slideY.style, {
+    top: `${top - thumb / 2}px`,
+    height: `${frame.height + thumb}px`,
+    left: `${left - SLIDER_GAP_PX - thumb}px`,
+  });
+  slideX.max = W;
+  slideY.max = H;
+  slideX.min = slideY.min = 0;
+  const c = bundleCenter(b);
+  const vx = String(Math.round(c.x));
+  const vy = String(Math.round(c.y));
+  if (slideX.value !== vx) slideX.value = vx;
+  if (slideY.value !== vy) slideY.value = vy;
+}
+
+/** Translate the selected bundle so its center lies at `value` on `axis`. */
+function onSlide(axis, value) {
+  const b = store.selectedBundle();
+  if (!b) return;
+  const delta = Number(value) - bundleCenter(b)[axis];
+  if (!delta) return;
+  store.update(
+    (d) => { for (const p of d.bundles.find((x) => x.id === b.id).points) p[axis] += delta; },
+    { key: `slide-${axis}-${b.id}` },
+  );
+}
+
 function renderOverlay() {
   const design = store.getDesign();
   if (!design) return;
@@ -78,6 +131,7 @@ function renderOverlay() {
     });
   }
   overlay.innerHTML = html;
+  syncSliders();
 
   hint.textContent = !b
     ? 'Click a bundle to select it.'
@@ -237,6 +291,10 @@ export function initEditor() {
   art = $('art');
   overlay = $('overlay');
   hint = $('hint');
+  slideX = $('slide-x');
+  slideY = $('slide-y');
+  slideX.addEventListener('input', () => onSlide('x', slideX.value));
+  slideY.addEventListener('input', () => onSlide('y', slideY.value));
   stage.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointermove', onPointerMove);
   stage.addEventListener('pointerup', onPointerUp);
