@@ -246,3 +246,203 @@ export function nearestPointOnPolyline(points, p) {
   }
   return best;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Path slicing by centerline distance, used to redraw the later part of a self-crossing bundle.
+
+/**
+ * The line at offset `d` as primitives tagged with the centerline distance `s` they span, so
+ * every line of a bundle can be cut at the same cross-section. On a straight run the point at
+ * distance s is the centerline point plus the offset, held inside the line's real extent; a miter's
+ * overhang is only reached by a cut that includes the run's end.
+ * Each is { kind: 'L', q, u, run, tStart, tEnd, s0, s1 } or { kind: 'A', c, r, a0, dA, p0, p1, s0, s1 }.
+ */
+export function offsetPrims(geom, d) {
+  const { pts, dirs, lens, corners } = geom;
+  const n = pts.length;
+  if (n < 2) return [];
+  // Where the offset line enters and leaves each corner, and how much centerline the corner takes.
+  const ends = corners.map((c, i) => {
+    if (!c) return null;
+    const P = pts[i];
+    const n1 = normal(dirs[i - 1]);
+    const n2 = normal(dirs[i]);
+    const tc = c.kind === 'round' ? c.t : 0;
+    const sharp = (bevel) => (bevel
+      ? { entry: add(P, mul(n1, d)), exit: add(P, mul(n2, d)) }
+      : { entry: add(P, miterOffset(n1, n2, d)), exit: add(P, miterOffset(n1, n2, d)) });
+    if (c.kind === 'straight') return { tc, ...sharp(false) };
+    if (c.kind === 'angle') return { tc, ...sharp(c.bevel) };
+    const r = c.R - c.s * d;
+    if (r <= 0.01) return { tc, ...sharp(c.theta > MAX_MITER_DEFLECTION), arcLen: c.R * c.theta };
+    const entry = add(c.T1, mul(n1, d));
+    const center = add(c.T1, mul(n1, c.s * c.R));
+    const v = sub(entry, center);
+    return {
+      tc, entry, exit: add(c.T2, mul(n2, d)), arcLen: c.R * c.theta,
+      arc: { kind: 'A', c: center, r, a0: Math.atan2(v.y, v.x), dA: c.s * c.theta },
+    };
+  });
+
+  const prims = [];
+  let s = 0;
+  for (let j = 0; j < n - 1; j++) {
+    const u = dirs[j];
+    const off = mul(normal(u), d);
+    const tIn = ends[j]?.tc ?? 0;
+    const tOut = ends[j + 1]?.tc ?? 0;
+    const run = Math.max(0, lens[j] - tIn - tOut);
+    const q = add(add(pts[j], mul(u, tIn)), off);
+    const A = ends[j] ? ends[j].exit : q;
+    const B = ends[j + 1] ? ends[j + 1].entry : add(q, mul(u, run));
+    const tStart = dot(sub(A, q), u);
+    const tEnd = Math.max(tStart, dot(sub(B, q), u));
+    prims.push({ kind: 'L', q, u, run, tStart, tEnd, s0: s, s1: s + run });
+    s += run;
+    const e = ends[j + 1];
+    if (e?.arcLen) {
+      if (e.arc) prims.push({ ...e.arc, p0: e.entry, p1: e.exit, s0: s, s1: s + e.arcLen });
+      s += e.arcLen;
+    }
+  }
+  return prims;
+}
+
+const primsLength = (prims) => (prims.length ? prims[prims.length - 1].s1 : 0);
+
+/** Point at fraction f of a primitive. `atStart`/`atEnd` reach a straight run's miter overhang. */
+function primAt(p, f, atStart = f <= 0, atEnd = f >= 1) {
+  if (p.kind === 'L') {
+    const t = atStart ? p.tStart : atEnd ? p.tEnd : Math.min(p.tEnd, Math.max(p.tStart, f * p.run));
+    return add(p.q, mul(p.u, t));
+  }
+  if (f <= 0) return p.p0;
+  if (f >= 1) return p.p1;
+  const a = p.a0 + p.dA * f;
+  return { x: p.c.x + p.r * Math.cos(a), y: p.c.y + p.r * Math.sin(a) };
+}
+
+/** Path `d` for the part of a line (as offsetPrims) between centerline distances a and b. */
+export function slicePathD(prims, a, b) {
+  let out = '';
+  let last = null;
+  for (const p of prims) {
+    if (p.s1 < a || p.s0 > b) continue;
+    const span = p.s1 - p.s0;
+    const fa = span > EPS ? Math.max(0, (a - p.s0) / span) : 0;
+    const fb = span > EPS ? Math.min(1, (b - p.s0) / span) : 1;
+    const start = primAt(p, fa, a <= p.s0);
+    const end = primAt(p, fb, false, b >= p.s1);
+    if (!last) out = `M${pt(start)}`;
+    else if (dist(last, start) > 0.01) out += `L${pt(start)}`;
+    const sweepAngle = p.kind === 'A' ? p.dA * (fb - fa) : 0;
+    if (Math.abs(sweepAngle) > 1e-4) {
+      out += `A${fmt(p.r)} ${fmt(p.r)} 0 ${Math.abs(sweepAngle) > Math.PI ? 1 : 0} ${sweepAngle > 0 ? 1 : 0} ${pt(end)}`;
+    } else if (dist(start, end) > 0.01) {
+      out += `L${pt(end)}`;
+    }
+    last = end;
+  }
+  return out;
+}
+
+/**
+ * Where a bundle passes back over itself. `w` is the band width: two parts of the centerline
+ * closer than `w` overlap. A point counts as crossing an earlier part when the path left its
+ * neighbourhood (distance >= w) and came back, so ordinary turns don't count.
+ * Returns { total, pieces: [{ a, b }] }: stretches of the later path, in order, to redraw on top.
+ * Each piece is short enough not to overlap itself, so drawing them in order layers correctly.
+ */
+export function selfOverlapPieces(geom, w) {
+  const prims = offsetPrims(geom, 0);
+  const total = primsLength(prims);
+  if (!(total > 0) || !(w > 0)) return { total, pieces: [] };
+  const N = Math.min(6000, Math.max(2, Math.ceil(total / Math.max(1, w / 8))));
+  const h = total / N;
+
+  const samples = [];
+  let k = 0;
+  for (let i = 0; i <= N; i++) {
+    const s = (i / N) * total;
+    while (k < prims.length - 1 && prims[k].s1 < s) k++;
+    const p = prims[k];
+    const span = p.s1 - p.s0;
+    samples.push(primAt(p, span > EPS ? (s - p.s0) / span : 1));
+  }
+
+  // Total turning up to each sample. A path has to turn more than 180° between two points before
+  // it can cross itself there; anything less is a corner's own legs lying close together.
+  const breaks = [{ s: 0, T: 0 }];
+  let T = 0;
+  prims.forEach((p, i) => {
+    if (p.kind === 'A') {
+      T += Math.abs(p.dA);
+      breaks.push({ s: p.s1, T });
+    } else if (prims[i - 1]?.kind === 'L') {
+      T += Math.acos(Math.max(-1, Math.min(1, dot(prims[i - 1].u, p.u))));
+      breaks.push({ s: p.s0, T });
+    } else {
+      breaks.push({ s: p.s0, T });
+    }
+  });
+  const turnAt = (s) => {
+    let lo = 0;
+    while (lo < breaks.length - 1 && breaks[lo + 1].s <= s) lo++;
+    const a = breaks[lo];
+    const b = breaks[lo + 1];
+    if (!b || b.s - a.s < EPS) return a.T;
+    return a.T + (b.T - a.T) * ((s - a.s) / (b.s - a.s));
+  };
+  const turns = samples.map((_, i) => turnAt(i * h));
+  const MIN_TURN = Math.PI - 0.05;
+
+  const cell = (q) => `${Math.floor(q.x / w)},${Math.floor(q.y / w)}`;
+  const grid = new Map();
+  samples.forEach((q, i) => {
+    const key = cell(q);
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key).push(i);
+  });
+
+  const marked = []; // { s, sj: latest earlier distance it overlaps }
+  samples.forEach((q, i) => {
+    let left = i - 1;
+    while (left >= 0 && dist(q, samples[left]) < w) left--;
+    if (left < 0) return;
+    const cx = Math.floor(q.x / w);
+    const cy = Math.floor(q.y / w);
+    let best = -1;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const j of grid.get(`${cx + dx},${cy + dy}`) || []) {
+          if (j < left && j > best && turns[i] - turns[j] > MIN_TURN && dist(q, samples[j]) < w) best = j;
+        }
+      }
+    }
+    if (best >= 0) marked.push({ s: i * h, sj: best * h });
+  });
+  if (!marked.length) return { total, pieces: [] };
+
+  const margin = w / 2 + h;
+  const spans = [];
+  for (const m of marked) {
+    const a = Math.max(0, m.s - margin);
+    const b = Math.min(total, m.s + margin);
+    const last = spans[spans.length - 1];
+    if (last && a <= last.b) {
+      last.b = Math.max(last.b, b);
+      if (m.sj >= last.a) last.chop = true;
+    } else {
+      spans.push({ a, b, chop: m.sj >= a });
+    }
+  }
+
+  const pieces = [];
+  for (const sp of spans) {
+    const count = sp.chop ? Math.ceil((sp.b - sp.a) / (w / 2)) : 1;
+    for (let i = 0; i < count; i++) {
+      pieces.push({ a: sp.a + ((sp.b - sp.a) * i) / count, b: sp.a + ((sp.b - sp.a) * (i + 1)) / count });
+    }
+  }
+  return { total, pieces, step: h };
+}

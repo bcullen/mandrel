@@ -217,3 +217,47 @@ test('store.update rolls back a change its validator rejects', async () => {
   assert.equal(store.getDesign().bundles[0].points[2].y, 300);
   assert.equal(store.canUndo(), false);
 });
+
+test('a full slice traces the same line as offsetPathD', async () => {
+  const { offsetPrims, slicePathD } = await import('../js/geometry.js');
+  const pts = [{ x: 0, y: 0 }, { x: 300, y: 0, corner: round(30) }, { x: 300, y: 300, corner: angle }, { x: 0, y: 300 }];
+  const geom = bundleGeometry(pts, 20);
+  for (const d of [-20, 0, 20]) {
+    const full = parse(offsetPathD(geom, d));
+    const sliced = parse(slicePathD(offsetPrims(geom, d), -1, Infinity));
+    // Same arcs and the same end points (the slice may repeat a point with an extra L).
+    assert.deepEqual(sliced.filter((c) => c.cmd === 'A'), full.filter((c) => c.cmd === 'A'));
+    assert.deepEqual(sliced[0], full[0]);
+    assert.deepEqual(sliced.at(-1), full.at(-1));
+  }
+});
+
+test('self-overlap: a loop that crosses itself is found, a plain turn is not', async () => {
+  const { selfOverlapPieces } = await import('../js/geometry.js');
+  const turn = bundleGeometry([{ x: 0, y: 0 }, { x: 400, y: 0, corner: round(20) }, { x: 400, y: 400 }], 20);
+  assert.equal(selfOverlapPieces(turn, 60).pieces.length, 0);
+  // Right, down, left, then up across the first leg.
+  const loop = bundleGeometry([
+    { x: 0, y: 100 }, { x: 400, y: 100, corner: round(20) }, { x: 400, y: 400, corner: round(20) },
+    { x: 200, y: 400, corner: round(20) }, { x: 200, y: -100 },
+  ], 20);
+  const { pieces } = selfOverlapPieces(loop, 60);
+  assert.ok(pieces.length >= 1);
+  // The redraw sits on the last leg, around where it crosses y = 100.
+  const sCross = 400 + 300 + 200 + 300; // roughly, ignoring fillets
+  assert.ok(pieces.some((p) => p.a < sCross && p.b > sCross - 200));
+});
+
+test('knockout on a self-crossing bundle redraws the crossing on top', () => {
+  const b = {
+    id: 'x', lineCount: 3, colors: ['#ff0000', '#00ff00', '#0000ff'], strokeWidth: 10, spacing: 5, cap: 'butt', knockout: true,
+    points: [{ x: 0, y: 100 }, { x: 400, y: 100, corner: round(20) }, { x: 400, y: 400, corner: round(20) },
+      { x: 200, y: 400, corner: round(20) }, { x: 200, y: -100 }],
+  };
+  const design = { version: 1, canvas: { width: 500, height: 500, background: '#ffffff' }, bundles: [b] };
+  const plain = renderSVG({ ...design, bundles: [{ ...b, knockout: false }] });
+  const ko = renderSVG(design);
+  assert.ok((ko.match(/stroke="#ff0000"/g) || []).length > (plain.match(/stroke="#ff0000"/g) || []).length);
+  const tr = renderSVG({ ...design, canvas: { ...design.canvas, background: 'transparent' } });
+  assert.match(tr, /-self-0-0/);
+});
