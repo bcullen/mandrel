@@ -37,10 +37,10 @@ export function init(d) {
   emit(true);
 }
 
-function pushHistory(key) {
+function pushHistory(key, snapshot = JSON.stringify(design)) {
   const now = Date.now();
   if (!(key && key === lastKey && now - lastTime < COALESCE_MS)) {
-    undoStack.push(JSON.stringify(design));
+    undoStack.push(snapshot);
     if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
     redoStack.length = 0;
   }
@@ -51,13 +51,21 @@ function pushHistory(key) {
 /**
  * Mutate the design. `key` coalesces rapid edits (slider drags) into one undo step;
  * `history: false` skips recording (used mid-drag after the first snapshot).
+ * `validate(design)` returning false rolls the change back; update then returns false.
  */
-export function update(mutator, { history = true, key = null } = {}) {
-  if (history) pushHistory(key);
+export function update(mutator, { history = true, key = null, validate = null } = {}) {
+  const before = JSON.stringify(design);
   mutator(design);
   normalizeDesign(design);
+  if (validate && !validate(design)) {
+    design = JSON.parse(before);
+    emit(true); // resync controls that already show the rejected value
+    return false;
+  }
+  if (history) pushHistory(key, before);
   fixSelection();
   emit(true);
+  return true;
 }
 
 /** Replace the whole design as one undoable step (load preset, randomize all). */

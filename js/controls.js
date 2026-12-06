@@ -2,8 +2,8 @@
 import * as store from './state.js';
 import { PALETTES, paletteByName, paletteColors } from './palettes.js';
 import { randomBundle, randomDesign, uid } from './random.js';
-import { geometryFor } from './render.js';
-import { deleteSelectedPoint } from './editor.js';
+import { geometryFor, noNewFold } from './render.js';
+import { deleteSelectedPoint, warnFold } from './editor.js';
 import { downloadSVG, copySVG, toast } from './export.js';
 import * as storage from './storage.js';
 
@@ -11,15 +11,26 @@ const $ = (id) => document.getElementById(id);
 const HEX = /^#[0-9a-f]{6}$/i;
 const focused = (el) => document.activeElement === el;
 
+let forceSync = false;
+
 function setVal(el, v) {
-  if (!focused(el) && el.value !== String(v)) el.value = v;
+  if ((forceSync || !focused(el)) && el.value !== String(v)) el.value = v;
 }
 
-/** Mutate the selected bundle. */
+/** Mutate the selected bundle. Changes that would make its lines fold over themselves are refused. */
 function editBundle(fn, key) {
   const b = store.selectedBundle();
   if (!b) return;
-  store.update((d) => fn(d.bundles.find((x) => x.id === b.id), d), { key });
+  const ok = store.update((d) => fn(d.bundles.find((x) => x.id === b.id), d), {
+    key,
+    validate: noNewFold(store.getDesign(), b.id),
+  });
+  if (!ok) {
+    // Put the control being used back to the value that was kept.
+    forceSync = true;
+    try { sync(); } finally { forceSync = false; }
+    warnFold();
+  }
 }
 
 function editPoint(fn, key) {

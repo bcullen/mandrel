@@ -1,6 +1,7 @@
 // Stage rendering and pointer interaction: select bundles, add/drag/delete turn points.
 import * as store from './state.js';
-import { renderArt, geometryFor, bundleWidth } from './render.js';
+import { renderArt, geometryFor, bundleWidth, bundleFolds, noNewFold } from './render.js';
+import { toast } from './export.js';
 import { offsetPathD, nearestPointOnPolyline, fmt, boundsCenter, flipPoints, rotatePoints } from './geometry.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -196,6 +197,36 @@ function onPointerDown(e) {
   }
 }
 
+const FOLD_MESSAGE = 'That would fold the lines over themselves';
+let lastFoldWarning = 0;
+
+/** Tell the user an edit was blocked to stop the bundle folding (at most every few seconds). */
+export function warnFold() {
+  const now = Date.now();
+  if (now - lastFoldWarning < 3000) return;
+  lastFoldWarning = now;
+  toast(FOLD_MESSAGE, 'error');
+}
+
+/**
+ * The farthest position from `from` toward `to` where moving point `index` keeps bundle `b`
+ * from folding. Returns `to` when it's fine, or when the bundle already folded at `from`.
+ */
+function unfoldedPosition(b, index, from, to) {
+  const at = (q) => bundleFolds({ ...b, points: b.points.map((p, i) => (i === index ? { ...p, ...q } : p)) });
+  if (!at(to) || at(from)) return to;
+  let lo = 0;
+  let hi = 1;
+  for (let k = 0; k < 12; k++) {
+    const mid = (lo + hi) / 2;
+    if (at({ x: from.x + (to.x - from.x) * mid, y: from.y + (to.y - from.y) * mid })) hi = mid;
+    else lo = mid;
+  }
+  const r = (v) => Math.round(v * 10) / 10;
+  const q = { x: r(from.x + (to.x - from.x) * lo), y: r(from.y + (to.y - from.y) * lo) };
+  return at(q) ? from : q;
+}
+
 function startDrag(e, index, historyDone) {
   e.preventDefault();
   stage.setPointerCapture(e.pointerId);
@@ -224,7 +255,11 @@ function onPointerMove(e) {
   if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD_PX) return;
   const b = store.selectedBundle();
   if (!b) return;
-  const q = snap(b, drag.index, toSVG(e), e);
+  const want = snap(b, drag.index, toSVG(e), e);
+  const cur = b.points[drag.index];
+  const q = unfoldedPosition(b, drag.index, { x: cur.x, y: cur.y }, want);
+  if (q !== want) warnFold();
+  if (q.x === cur.x && q.y === cur.y && drag.moved) return;
   const first = !drag.moved;
   drag.moved = true;
   store.update(
@@ -248,7 +283,11 @@ export function deleteSelectedPoint() {
   const { pointIndex } = store.getUI();
   if (!b || pointIndex == null) return false;
   if (pointIndex === 0 || pointIndex === b.points.length - 1 || b.points.length <= 2) return false;
-  store.update((d) => d.bundles.find((x) => x.id === b.id).points.splice(pointIndex, 1));
+  const ok = store.update(
+    (d) => d.bundles.find((x) => x.id === b.id).points.splice(pointIndex, 1),
+    { validate: noNewFold(store.getDesign(), b.id) },
+  );
+  if (!ok) { warnFold(); return false; }
   store.setUI({ pointIndex: null });
   return true;
 }
@@ -284,7 +323,7 @@ function onKeyDown(e) {
     const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
     const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
     const single = ui.pointIndex != null;
-    store.update(
+    const ok = store.update(
       (d) => {
         const pts = d.bundles.find((x) => x.id === b.id).points;
         for (const pt of single ? [pts[ui.pointIndex]] : pts) {
@@ -292,8 +331,9 @@ function onKeyDown(e) {
           pt.y += dy;
         }
       },
-      { key: single ? `nudge-${b.id}-${ui.pointIndex}` : `nudge-${b.id}` },
+      { key: single ? `nudge-${b.id}-${ui.pointIndex}` : `nudge-${b.id}`, validate: single ? noNewFold(store.getDesign(), b.id) : null },
     );
+    if (!ok) warnFold();
   }
 }
 

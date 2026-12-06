@@ -1,5 +1,5 @@
 // One renderer shared by the editor preview and the exported SVG.
-import { bundleGeometry, offsetPathD, fmt } from './geometry.js';
+import { bundleGeometry, offsetPathD, foldingCorners, fmt } from './geometry.js';
 
 export const bundleStep = (b) => b.strokeWidth + b.spacing;
 export const bundleWidth = (b) => (b.lineCount - 1) * bundleStep(b) + b.strokeWidth;
@@ -15,6 +15,22 @@ export const maxOffset = (b) => ((b.lineCount - 1) / 2) * bundleStep(b);
 export const radiusBase = (b) => maxOffset(b) + (b.radiusAtEdge ? b.strokeWidth / 2 : 0);
 
 export const geometryFor = (b) => bundleGeometry(b.points, maxOffset(b), radiusBase(b));
+
+/** True when the bundle's lines would fold back over themselves at some turn. */
+export const bundleFolds = (b) => foldingCorners(geometryFor(b)).length > 0;
+
+/**
+ * Validator for store.update: rejects a change that makes bundle `id` fold when it didn't before.
+ * A bundle that already folds (an old saved design, say) can still be edited freely.
+ */
+export function noNewFold(design, id) {
+  const b = design.bundles.find((x) => x.id === id);
+  if (!b || bundleFolds(b)) return () => true;
+  return (d) => {
+    const nb = d.bundles.find((x) => x.id === id);
+    return !nb || !bundleFolds(nb);
+  };
+}
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#000000');

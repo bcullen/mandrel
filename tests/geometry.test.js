@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bundleGeometry, offsetPathD, flipPoints, rotatePoints, buildOffsetPath, nearestPointOnPolyline, miterOffset, normal,
+  bundleGeometry, offsetPathD, foldingCorners, flipPoints, rotatePoints, buildOffsetPath, nearestPointOnPolyline, miterOffset, normal,
 } from '../js/geometry.js';
 import { sanitizeDesign } from '../js/state.js';
 import { renderSVG, bundleOffsets, geometryFor } from '../js/render.js';
@@ -174,4 +174,46 @@ test('rotatePoints turns about the center and keeps distances', () => {
   rotatePoints(pts, 15);
   rotatePoints(pts, -15);
   assert.deepEqual(pts.map((p) => [p.x, p.y]), [[100, -100], [100, 100]]);
+});
+
+test('a hairpin too tight for the bundle is reported as folding', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 300, y: 0, corner: round(10) }, { x: 300, y: 40, corner: round(10) }, { x: 0, y: 40 }];
+  const b = { lineCount: 4, strokeWidth: 20, spacing: 10, colors: ['#000000', '#000000', '#000000', '#000000'], points: pts };
+  assert.ok(foldingCorners(geometryFor(b)).length > 0); // 40px apart, bundle is 110px wide
+  const wide = { ...b, points: pts.map((p) => ({ ...p, y: p.y ? 200 : 0 })) };
+  assert.deepEqual(foldingCorners(geometryFor(wide)), []);
+  assert.ok(foldingCorners(geometryFor({ ...b, lineCount: 1 })).length === 0); // a single line can't fold
+});
+
+test('a sharp reversal folds; a bevelled angle turn folds', () => {
+  const rev = [{ x: 0, y: 0 }, { x: 300, y: 0, corner: round(20) }, { x: 0, y: 30 }];
+  assert.deepEqual(foldingCorners(bundleGeometry(rev, 30)), [1]);
+  const ang = [{ x: 0, y: 0 }, { x: 300, y: 0, corner: { type: 'angle' } }, { x: 0, y: 30 }];
+  assert.deepEqual(foldingCorners(bundleGeometry(ang, 30)), [1]);
+});
+
+test('clamping keeps a small fillet above its minimum next to a large one', () => {
+  const pts = [
+    { x: 0, y: 0 },
+    { x: 200, y: 0, corner: round(1000) },
+    { x: 200, y: 120, corner: round(0) },
+    { x: 400, y: 120 },
+  ];
+  const geom = bundleGeometry(pts, 30);
+  // Corner 2 wants R = 30 (its minimum); corner 1 gives up the rest of the 120px segment.
+  assert.ok(Math.abs(geom.corners[2].R - 30) < 1e-9);
+  assert.ok(Math.abs(geom.corners[1].t + geom.corners[2].t - 120) < 1e-9);
+  assert.deepEqual(foldingCorners(geom), []);
+});
+
+test('store.update rolls back a change its validator rejects', async () => {
+  const store = await import('../js/state.js');
+  const { noNewFold } = await import('../js/render.js');
+  store.init({ bundles: [{ id: 'a', lineCount: 4, strokeWidth: 20, spacing: 10, points: [
+    { x: 0, y: 0 }, { x: 300, y: 0, corner: round(10) }, { x: 300, y: 300, corner: round(10) }, { x: 0, y: 300 },
+  ] }] });
+  const ok = store.update((d) => { d.bundles[0].points[2].y = 40; }, { validate: noNewFold(store.getDesign(), 'a') });
+  assert.equal(ok, false);
+  assert.equal(store.getDesign().bundles[0].points[2].y, 300);
+  assert.equal(store.canUndo(), false);
 });

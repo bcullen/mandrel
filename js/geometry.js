@@ -76,34 +76,76 @@ export function bundleGeometry(points, maxOffset = 0, radiusBase = maxOffset) {
     if (theta < 1e-3) {
       corners[i] = { kind: 'straight', theta, s };
     } else if (type === 'angle') {
-      corners[i] = { kind: 'angle', theta, s, bevel: theta > MAX_MITER_DEFLECTION };
+      // The innermost line's miter point sits this far back along each segment.
+      const half = Math.tan(theta / 2);
+      corners[i] = { kind: 'angle', theta, s, bevel: theta > MAX_MITER_DEFLECTION, half, t: maxOffset * half };
     } else {
       const innerRadius = Math.max(0, Number(pts[i].corner?.radius) || 0);
       const R = innerRadius + radiusBase;
       const half = Math.tan(theta / 2);
-      corners[i] = { kind: 'round', theta, s, half, wantR: R, t: R * half };
+      // minT: the shortest tangent that keeps the innermost line's radius >= 0 (R >= maxOffset).
+      const t = R * half;
+      corners[i] = { kind: 'round', theta, s, half, wantR: R, t, minT: Math.min(t, maxOffset * half) };
     }
   }
 
-  // Clamp tangent lengths so neighbouring fillets on one segment can't overlap.
-  const tOf = (i) => (corners[i] && corners[i].kind === 'round' ? corners[i].t : 0);
-  const segFactor = lens.map((L, j) => {
-    const need = tOf(j) + tOf(j + 1);
-    return need > L ? L / need : 1;
+  // Clamp tangent lengths so neighbouring fillets on one segment can't overlap. Only the part
+  // of each fillet above its minimum is given up first, so a big radius on one corner can't
+  // squeeze its neighbour below the size where its inner lines would collapse and fold.
+  const segFit = lens.map((L, j) => {
+    const ends = [corners[j], corners[j + 1]].filter(Boolean);
+    const rounds = ends.filter((c) => c.kind === 'round');
+    const fixed = ends.filter((c) => c.kind === 'angle').reduce((a, c) => a + c.t, 0);
+    const need = fixed + rounds.reduce((a, c) => a + c.t, 0);
+    if (need <= L || !rounds.length) return (c) => c.t;
+    const avail = L - fixed - rounds.reduce((a, c) => a + c.minT, 0);
+    if (avail < 0) {
+      // Can't fit even the minimums (the bundle folds anyway): shrink proportionally.
+      const room = Math.max(0, L - fixed);
+      const f = room / rounds.reduce((a, c) => a + c.t, 0);
+      return (c) => c.t * f;
+    }
+    const f = avail / rounds.reduce((a, c) => a + (c.t - c.minT), 0);
+    return (c) => c.minT + (c.t - c.minT) * f;
   });
   for (let i = 1; i < n - 1; i++) {
     const c = corners[i];
     if (!c || c.kind !== 'round') continue;
-    const f = Math.min(segFactor[i - 1], segFactor[i]);
-    c.t *= f;
+    const t = Math.min(c.t, segFit[i - 1](c), segFit[i](c));
+    c.clamped = t < c.t - EPS;
+    c.t = t;
     c.R = c.half > EPS ? c.t / c.half : c.wantR;
-    c.clamped = f < 1;
     c.effectiveInnerRadius = c.R - radiusBase;
     c.T1 = sub(pts[i], mul(dirs[i - 1], c.t));
     c.T2 = add(pts[i], mul(dirs[i], c.t));
   }
 
   return { pts, dirs, lens, corners, maxOffset, radiusBase };
+}
+
+/**
+ * Indices of corners where the bundle folds over itself: the offset lines on the inside of a
+ * turn run backwards, which draws loops and crossed stripes. That happens when a segment is too
+ * short for the turns at its ends (at the innermost line), when a rounded turn had to shrink
+ * below the innermost line's offset, or when an angled turn is so sharp it has to be bevelled.
+ */
+export function foldingCorners(geom) {
+  const { corners, lens, maxOffset } = geom;
+  const bad = new Set();
+  if (maxOffset < EPS) return [];
+  corners.forEach((c, i) => {
+    if (!c) return;
+    if (c.kind === 'angle' && c.bevel) bad.add(i);
+    if (c.kind === 'round' && c.R < maxOffset - 1e-3) bad.add(i);
+  });
+  const ext = (c) => (c && c.kind !== 'straight' ? c.t : 0);
+  lens.forEach((L, j) => {
+    if (ext(corners[j]) + ext(corners[j + 1]) > L + 1e-3) {
+      if (corners[j]) bad.add(j);
+      if (corners[j + 1]) bad.add(j + 1);
+    }
+  });
+  return [...bad].sort((a, b) => a - b);
 }
 
 /** Build the SVG path `d` for a line at signed offset `d` from the centerline. */
