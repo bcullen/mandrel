@@ -16,10 +16,18 @@ html, body { margin: 0; height: 100%; background: var(--ui-bg); }
 
 .app { display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
 
+a, a:visited { color: var(--accent); text-decoration: none; }
+a:hover, a:focus {color: var(--select); text-decoration: underline; }
+
 .stage-wrap { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 16px; gap: 8px; background: #d9d4ca; }
 #stage { flex: 1; width: 100%; min-height: 0; touch-action: none; user-select: none; }
 #canvas-frame { stroke: rgba(0, 0, 0, .35); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .hint { margin: 0; font-size: 12px; color: #5d564e; text-align: center; min-height: 1.4em; }
+.madeby {color: var(--muted); font-size: 12px; margin: 0; text-align: center;}
+.madeby .gh-link, .madeby .gh-link:visited { display: inline-block; vertical-align: middle; color: var(--muted); }
+.madeby .gh-link:hover, .madeby .gh-link:focus-visible { color: var(--ink); }
+.madeby .gh-link:active { color: var(--accent); }
+
 
 /* Bundle position sliders: aligned to the canvas frame; the thumb tracks the bundle's center. */
 .pos-slider { --thumb: 14px; position: absolute; margin: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
