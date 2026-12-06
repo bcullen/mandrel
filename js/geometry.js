@@ -50,8 +50,11 @@ export function miterOffset(n1, n2, d) {
  * Pre-compute the corner layout of a centerline, shared by every line in a bundle.
  * @param {Array<{x,y,corner?:{type,radius}}>} points
  * @param {number} maxOffset  largest |offset| of any line in the bundle
+ * @param {number} radiusBase distance from the centerline to where a corner's radius is
+ *   measured: maxOffset measures it on the innermost line's center, maxOffset + strokeWidth / 2
+ *   on that line's inside edge (the visible curve in the bend).
  */
-export function bundleGeometry(points, maxOffset = 0) {
+export function bundleGeometry(points, maxOffset = 0, radiusBase = maxOffset) {
   const pts = dedupe(points);
   const n = pts.length;
   const dirs = [];
@@ -76,7 +79,7 @@ export function bundleGeometry(points, maxOffset = 0) {
       corners[i] = { kind: 'angle', theta, s, bevel: theta > MAX_MITER_DEFLECTION };
     } else {
       const innerRadius = Math.max(0, Number(pts[i].corner?.radius) || 0);
-      const R = innerRadius + maxOffset;
+      const R = innerRadius + radiusBase;
       const half = Math.tan(theta / 2);
       corners[i] = { kind: 'round', theta, s, half, wantR: R, t: R * half };
     }
@@ -95,12 +98,12 @@ export function bundleGeometry(points, maxOffset = 0) {
     c.t *= f;
     c.R = c.half > EPS ? c.t / c.half : c.wantR;
     c.clamped = f < 1;
-    c.effectiveInnerRadius = c.R - maxOffset;
+    c.effectiveInnerRadius = c.R - radiusBase;
     c.T1 = sub(pts[i], mul(dirs[i - 1], c.t));
     c.T2 = add(pts[i], mul(dirs[i], c.t));
   }
 
-  return { pts, dirs, lens, corners, maxOffset };
+  return { pts, dirs, lens, corners, maxOffset, radiusBase };
 }
 
 /** Build the SVG path `d` for a line at signed offset `d` from the centerline. */

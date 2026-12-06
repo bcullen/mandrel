@@ -5,10 +5,16 @@ export const bundleStep = (b) => b.strokeWidth + b.spacing;
 export const bundleWidth = (b) => (b.lineCount - 1) * bundleStep(b) + b.strokeWidth;
 export const bundleOffsets = (b) =>
   Array.from({ length: b.lineCount }, (_, i) => (i - (b.lineCount - 1) / 2) * bundleStep(b));
-/** Largest |offset| of any line center; centerline fillet radius = innerRadius + this. */
+/** Largest |offset| of any line center. */
 export const maxOffset = (b) => ((b.lineCount - 1) / 2) * bundleStep(b);
+/**
+ * Centerline fillet radius = innerRadius + this. By default the inner radius is measured on the
+ * innermost line's center; with `radiusAtEdge` it is measured on that line's inside edge, so the
+ * curve you see inside the bend has exactly the set radius.
+ */
+export const radiusBase = (b) => maxOffset(b) + (b.radiusAtEdge ? b.strokeWidth / 2 : 0);
 
-export const geometryFor = (b) => bundleGeometry(b.points, maxOffset(b));
+export const geometryFor = (b) => bundleGeometry(b.points, maxOffset(b), radiusBase(b));
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#000000');

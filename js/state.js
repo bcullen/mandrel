@@ -150,6 +150,7 @@ export function sanitizeDesign(raw) {
       spacing: clampNum(b.spacing, 0, 400, 8),
       cap: b.cap === 'round' ? 'round' : 'butt',
       knockout: !!b.knockout,
+      radiusAtEdge: !!b.radiusAtEdge,
       points,
     };
   }).filter((b) => b.points.length >= 2);

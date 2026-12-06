@@ -149,6 +149,7 @@ function sync() {
     $('sp-out').textContent = b.spacing;
     setVal($('cap'), b.cap);
     $('knockout').checked = b.knockout;
+    $('radius-edge').checked = !!b.radiusAtEdge;
     renderColors(b);
   }
 
@@ -281,6 +282,7 @@ export function initControls() {
   $('sp').addEventListener('input', (e) => editBundle((b) => { b.spacing = Number(e.target.value); }, 'sp'));
   $('cap').addEventListener('change', (e) => editBundle((b) => { b.cap = e.target.value; }));
   $('knockout').addEventListener('change', (e) => editBundle((b) => { b.knockout = e.target.checked; }));
+  $('radius-edge').addEventListener('change', (e) => editBundle((b) => { b.radiusAtEdge = e.target.checked; }));
 
   $('palette').innerHTML = PALETTES.map((p) => `<option>${p.name}</option>`).join('');
   $('palette-apply').addEventListener('click', () => editBundle((b, d) => {

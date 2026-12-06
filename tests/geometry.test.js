@@ -4,7 +4,7 @@ import {
   bundleGeometry, offsetPathD, buildOffsetPath, nearestPointOnPolyline, miterOffset, normal,
 } from '../js/geometry.js';
 import { sanitizeDesign } from '../js/state.js';
-import { renderSVG, bundleOffsets } from '../js/render.js';
+import { renderSVG, bundleOffsets, geometryFor } from '../js/render.js';
 import { randomDesign } from '../js/random.js';
 
 const round = (p) => ({ type: 'round', radius: p });
@@ -65,6 +65,22 @@ test('inner radius >= 0 keeps every line radius non-negative', () => {
   }
   // Innermost line has zero radius, so it becomes a sharp corner with no arc.
   assert.equal(parse(offsetPathD(geom, 50)).filter((x) => x.cmd === 'A').length, 0);
+});
+
+test('radiusAtEdge measures the inner radius on the innermost line\'s inside edge', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 400, y: 0, corner: round(12) }, { x: 400, y: 400 }];
+  const b = { lineCount: 3, strokeWidth: 20, spacing: 10, colors: ['#000000', '#000000', '#000000'], points: pts };
+  const arcAt = (geom, d) => parse(offsetPathD(geom, d)).find((x) => x.cmd === 'A');
+  // Default: centre of the innermost line (offset +30) has radius 12, so its inside edge is sharp.
+  const center = geometryFor(b);
+  assert.equal(arcAt(center, 30).n[0], 12);
+  // At edge: innermost centre radius = 12 + strokeWidth / 2, inside edge radius = 12.
+  const edge = geometryFor({ ...b, radiusAtEdge: true });
+  assert.equal(arcAt(edge, 30).n[0], 22);
+  assert.equal(edge.corners[1].effectiveInnerRadius, 12);
+  // The flag survives sanitizing.
+  const d = sanitizeDesign({ bundles: [{ ...b, radiusAtEdge: true }] });
+  assert.equal(d.bundles[0].radiusAtEdge, true);
 });
 
 test('fillets are clamped on short segments', () => {
