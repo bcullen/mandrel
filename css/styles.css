@@ -61,6 +61,11 @@ a:hover, a:focus {color: var(--select); text-decoration: underline; }
 .hit.fill { stroke: none; pointer-events: fill; }
 .whandle { fill: #fff; stroke: var(--select); cursor: grab; }
 .whandle.active { fill: var(--select); stroke: #fff; }
+.vp { cursor: move; }
+.vp circle { fill: rgba(255, 255, 255, .85); stroke: var(--select); }
+.vp path { fill: none; stroke: var(--select); }
+.vp.off circle { fill: #fff; stroke-dasharray: 3 2; }
+.vp-ray { stroke: var(--select); opacity: .45; pointer-events: none; }
 .spine { fill: none; stroke: var(--select); pointer-events: none; opacity: .85; }
 .handle { fill: #fff; stroke: var(--select); cursor: grab; }
 .handle.end { fill: #dbe8ff; }

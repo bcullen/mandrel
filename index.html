@@ -123,7 +123,12 @@
               </div>
               <button id="widths-reset" title="Set every point back to 100% width">Reset widths</button>
             </div>
-            <p class="muted small">Set each point’s width under <em>Selected point</em>, or drag the bars beside it on the canvas.</p>
+            <label class="check" title="Make the widths follow one vanishing point shared by the design: each point’s width is proportional to its distance from it. Drag the crosshair on the canvas to move it."><input id="aim-vp" type="checkbox"> Aim at vanishing point</label>
+            <div class="row" id="vp-row" title="The vanishing point is shared by every bundle aimed at it">
+              <label class="field">Vanishing point X <input id="vpx" type="number" step="1"></label>
+              <label class="field">Y <input id="vpy" type="number" step="1"></label>
+            </div>
+            <p class="muted small" id="width-help">Set each point’s width under <em>Selected point</em>, or drag the bars beside it on the canvas.</p>
           </div>
           <div class="row">
             <label class="field grow">Palette <select id="palette"></select></label>

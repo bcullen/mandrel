@@ -1,12 +1,12 @@
 // Stage rendering and pointer interaction: select bundles, add/drag/delete turn points.
 import * as store from './state.js';
-import { MIN_SCALE, MAX_SCALE } from './state.js';
+import { MIN_SCALE, MAX_SCALE, isAimed, aimScales, setPointScale, normalizeDesign } from './state.js';
 import {
   renderArt, geometryFor, bundleWidth, bundleFolds, noNewFold, isTapered, pointScale, taperedOutlineD,
 } from './render.js';
 import { toast } from './export.js';
 import {
-  offsetPathD, nearestPointOnPolyline, fmt, boundsCenter, flipPoints, rotatePoints, add, sub, mul, dot, norm, normal,
+  offsetPathD, nearestPointOnPolyline, fmt, boundsCenter, flipPoints, rotatePoints, add, sub, mul, dot, norm, normal, dist,
 } from './geometry.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -39,7 +39,7 @@ export function renderStage() {
   const design = store.getDesign();
   if (!design) return;
   const { width: W, height: H, background } = design.canvas;
-  const pad = Math.round(Math.max(W, H) * 0.12);
+  const pad = viewPad(design);
   stage.setAttribute('viewBox', `${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}`);
   for (const id of ['clip-rect', 'canvas-under', 'canvas-frame']) {
     $(id).setAttribute('width', W);
@@ -55,6 +55,18 @@ export function renderStage() {
 }
 
 const SLIDER_GAP_PX = 8;
+
+/** Margin of the stage around the canvas, in canvas units. */
+const viewPad = (design) => Math.round(Math.max(design.canvas.width, design.canvas.height) * 0.12);
+
+/** A bundle as it would be with its widths recomputed (when aimed at the vanishing point). */
+function withAimedScales(b) {
+  const design = store.getDesign();
+  if (!isAimed(b, design)) return b;
+  const c = structuredClone(b);
+  aimScales(c, design.vp);
+  return c;
+}
 
 /** Center of a bundle's turn-point bounding box. */
 const bundleCenter = (b) => boundsCenter(b.points);
@@ -158,6 +170,12 @@ function renderOverlay() {
         html += `<circle class="${cls}" data-index="${i}" cx="${fmt(p.x)}" cy="${fmt(p.y)}" r="${fmt(end ? r * 0.85 : r)}" stroke-width="${sw}"/>`;
       }
     });
+    if (b.perspective && isAimed(b, design)) {
+      // Rays from the vanishing point through each turn, to help aim segments at it.
+      for (const p of b.points) {
+        html += `<line class="vp-ray" x1="${fmt(design.vp.x)}" y1="${fmt(design.vp.y)}" x2="${fmt(p.x)}" y2="${fmt(p.y)}" stroke-width="${fmt(upp)}" stroke-dasharray="${fmt(4 * upp)} ${fmt(4 * upp)}"/>`;
+      }
+    }
     if (b.perspective) {
       // Width handles: a bar on each side of every point, just outside the bundle's edge.
       b.points.forEach((p, i) => {
@@ -172,14 +190,40 @@ function renderOverlay() {
       });
     }
   }
+  html += vanishingPointMarker(design, upp);
   overlay.innerHTML = html;
   syncSliders();
 
   hint.textContent = !b
     ? 'Click a bundle to select it.'
-    : ui.pointIndex == null
+    : isAimed(b, design) && ui.pointIndex == null
+      ? 'Widths follow the vanishing point: drag the crosshair, or move turns toward or away from it. Drag the bars beside a point to resize the whole bundle.'
+      : ui.pointIndex == null
       ? `Click the bundle to add a turn (drag to bend it). Drag handles to move.${b.perspective ? ' Drag the bars beside a point to change its width.' : ''} Arrows nudge the bundle. Shift: snap 45°. Alt: snap to grid.`
       : `Drag to move · ${b.perspective ? 'Drag the bars to change the width (Shift: 5% steps) · ' : ''}Shift snaps 45° · Alt snaps to grid · Arrows nudge · Delete removes · Esc deselects`;
+}
+
+/**
+ * The shared vanishing point, while some bundle is aimed at it. When it lies outside the stage it is
+ * pinned to the stage's edge (hollow) so it can still be grabbed and dragged back into view.
+ */
+function vanishingPointMarker(design, upp) {
+  const { vp } = design;
+  if (!vp || !design.bundles.some((b) => isAimed(b, design))) return '';
+  const pad = viewPad(design);
+  const inset = 12 * upp;
+  const c = {
+    x: Math.min(design.canvas.width + pad - inset, Math.max(-pad + inset, vp.x)),
+    y: Math.min(design.canvas.height + pad - inset, Math.max(-pad + inset, vp.y)),
+  };
+  const off = c.x !== vp.x || c.y !== vp.y;
+  const r = 9 * upp;
+  const arm = 14 * upp;
+  return `<g class="vp${off ? ' off' : ''}" data-vp="1" stroke-width="${fmt(1.5 * upp)}">` +
+    `<title>Vanishing point (${Math.round(vp.x)}, ${Math.round(vp.y)})${off ? ', outside the view' : ''}. Drag to move it.</title>` +
+    `<circle cx="${fmt(c.x)}" cy="${fmt(c.y)}" r="${fmt(r)}"/>` +
+    `<path d="M${fmt(c.x - arm)} ${fmt(c.y)}H${fmt(c.x + arm)}M${fmt(c.x)} ${fmt(c.y - arm)}V${fmt(c.y + arm)}"/>` +
+    `</g>`;
 }
 
 /**
@@ -214,7 +258,9 @@ function onPointerDown(e) {
   const hit = e.target.closest('[data-hit]');
   const ui = store.getUI();
 
-  if (whandle) {
+  if (e.target.closest('[data-vp]')) {
+    startDrag(e, null, false, 'vp');
+  } else if (whandle) {
     const index = Number(whandle.dataset.windex);
     store.setUI({ pointIndex: index });
     startDrag(e, index, false, 'width');
@@ -268,7 +314,7 @@ export function warnFold() {
  * from folding. Returns `to` when it's fine, or when the bundle already folded at `from`.
  */
 function unfoldedPosition(b, index, from, to) {
-  const at = (q) => bundleFolds({ ...b, points: b.points.map((p, i) => (i === index ? { ...p, ...q } : p)) });
+  const at = (q) => bundleFolds(withAimedScales({ ...b, points: b.points.map((p, i) => (i === index ? { ...p, ...q } : p)) }));
   if (!at(to) || at(from)) return to;
   let lo = 0;
   let hi = 1;
@@ -284,7 +330,12 @@ function unfoldedPosition(b, index, from, to) {
 
 /** Like unfoldedPosition, for a point's width scale: the closest scale to `to` that doesn't fold. */
 function unfoldedScale(b, index, from, to) {
-  const at = (s) => bundleFolds({ ...b, points: b.points.map((p, i) => (i === index ? { ...p, scale: s } : p)) });
+  const design = store.getDesign();
+  const at = (s) => {
+    const c = structuredClone(b);
+    setPointScale(c, index, s, design);
+    return bundleFolds(withAimedScales(c));
+  };
   if (!at(to) || at(from)) return to;
   let lo = 0;
   let hi = 1;
@@ -303,6 +354,39 @@ function startDrag(e, index, historyDone, mode = 'point') {
   drag = { index, mode, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false, historyDone, key: `drag-${++dragSeq}` };
 }
 
+/** Moving the vanishing point re-widens every aimed bundle; stop short of folding any of them. */
+function dragVanishingPoint(e) {
+  const design = store.getDesign();
+  let want = toSVG(e);
+  if (e.altKey) want = { x: Math.round(want.x / GRID) * GRID, y: Math.round(want.y / GRID) * GRID };
+  want = { x: Math.round(want.x), y: Math.round(want.y) };
+  const from = design.vp;
+  const folded = new Map(design.bundles.map((b) => [b.id, bundleFolds(b)]));
+  const at = (q) => {
+    const d = structuredClone(design);
+    d.vp = q;
+    normalizeDesign(d);
+    return d.bundles.some((b) => !folded.get(b.id) && bundleFolds(b));
+  };
+  let q = want;
+  if (at(want)) {
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 12; k++) {
+      const mid = (lo + hi) / 2;
+      if (at({ x: from.x + (want.x - from.x) * mid, y: from.y + (want.y - from.y) * mid })) hi = mid;
+      else lo = mid;
+    }
+    q = { x: Math.round(from.x + (want.x - from.x) * lo), y: Math.round(from.y + (want.y - from.y) * lo) };
+    if (at(q)) q = from;
+    warnFold();
+  }
+  if (dist(q, from) < 0.5) return;
+  const first = !drag.moved;
+  drag.moved = true;
+  store.update((d) => { d.vp = q; }, { history: first, key: drag.key });
+}
+
 /** Width-handle drag: the pointer's distance from the point, along the handle axis, sets the scale. */
 function dragWidth(b, e) {
   const w = widthAxis(b, drag.index);
@@ -319,7 +403,7 @@ function dragWidth(b, e) {
   const first = !drag.moved;
   drag.moved = true;
   store.update(
-    (d) => { d.bundles.find((x) => x.id === b.id).points[drag.index].scale = s; },
+    (d) => setPointScale(d.bundles.find((x) => x.id === b.id), drag.index, s, d),
     { history: first && !drag.historyDone, key: drag.key },
   );
 }
@@ -344,6 +428,10 @@ function snap(b, index, p, e) {
 function onPointerMove(e) {
   if (!drag || e.pointerId !== drag.pointerId) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD_PX) return;
+  if (drag.mode === 'vp') {
+    dragVanishingPoint(e);
+    return;
+  }
   const b = store.selectedBundle();
   if (!b) return;
   if (drag.mode === 'width') {

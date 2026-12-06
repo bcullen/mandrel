@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   bundleGeometry, edgePrims, edgePathD, reversePrims, sliceEdge, bandPathD, foldingCorners, cross, sub, dist,
 } from '../js/geometry.js';
-import { sanitizeDesign } from '../js/state.js';
+import { sanitizeDesign, normalizeDesign, setPointScale, defaultVanishingPoint, isAimed } from '../js/state.js';
 import { renderSVG, geometryFor, isTapered } from '../js/render.js';
 
 const round = (r) => ({ type: 'round', radius: r });
@@ -21,7 +21,7 @@ const bundle = (over = {}) => ({
   points: [{ x: 0, y: 0 }, { x: 300, y: 0, corner: round(30) }, { x: 300, y: 300 }],
   ...over,
 });
-const design = (bundles, background = '#ffffff') => ({ version: 1, canvas: { width: 400, height: 400, background }, bundles });
+const design = (bundles, background = '#ffffff', vp = null) => ({ version: 1, canvas: { width: 400, height: 400, background }, vp, bundles });
 
 test('perspective with every width at 100% renders exactly like no perspective', () => {
   const plain = bundle({ perspective: false, knockout: true, cap: 'round' });
@@ -165,4 +165,81 @@ test('sanitizeDesign defaults and clamps the perspective fields', () => {
   const s = sanitizeDesign({ bundles: [{ perspective: 1, taper: 'smooth', points: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }] });
   assert.equal(s.bundles[0].perspective, true);
   assert.equal(s.bundles[0].taper, 'smooth');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Vanishing point
+
+const aimedDesign = (vp, over = {}) => sanitizeDesign(design([bundle({
+  aimVP: true, points: [{ x: 0, y: 0 }, { x: 300, y: 0, corner: round(30) }, { x: 300, y: 300 }], ...over,
+})], '#ffffff', vp));
+
+test('aimed widths are proportional to the distance from the vanishing point', () => {
+  const d = aimedDesign({ x: 300, y: 900 });
+  const [b] = d.bundles;
+  assert.ok(isAimed(b, d));
+  // The farthest point (0,0) keeps 100%; the others scale by distance.
+  const far = Math.hypot(300, 900);
+  close(b.points[0].scale, 1, 1e-3);
+  close(b.points[1].scale, 900 / far, 1e-3);
+  close(b.points[2].scale, 600 / far, 1e-3);
+});
+
+test('a straight bundle aimed at the vanishing point converges on it (linear taper)', () => {
+  const vp = { x: 900, y: 0 };
+  const d = aimedDesign(vp, { points: [{ x: 0, y: 0 }, { x: 600, y: 0 }] });
+  const geom = geometryFor(d.bundles[0]);
+  for (const off of [-20, -7.5, 7.5, 20]) {
+    const [l] = edgePrims(geom, off, 'linear');
+    close(lineDist(vp, l.p0, l.p1), 0, 0.05);
+  }
+});
+
+test('moving the vanishing point or a turn updates the widths', () => {
+  const d = aimedDesign({ x: 300, y: 900 });
+  const before = d.bundles[0].points[2].scale;
+  d.vp = { x: 300, y: 1500 };
+  normalizeDesign(d);
+  assert.ok(d.bundles[0].points[2].scale > before);
+  d.bundles[0].points[2].y = 100;
+  normalizeDesign(d);
+  close(d.bundles[0].points[2].scale, d.bundles[0].vpK * 1400, 1e-3);
+});
+
+test('setting one width on an aimed bundle resizes it all, keeping proportions', () => {
+  const d = aimedDesign({ x: 300, y: 900 });
+  const [b] = d.bundles;
+  const ratio = b.points[2].scale / b.points[0].scale;
+  setPointScale(b, 0, 2, d);
+  normalizeDesign(d);
+  close(b.points[0].scale, 2, 1e-3);
+  close(b.points[2].scale / b.points[0].scale, ratio, 1e-3);
+  // Without aiming, it only changes that point.
+  const free = sanitizeDesign(design([bundle()]));
+  setPointScale(free.bundles[0], 1, 2, free);
+  assert.deepEqual(free.bundles[0].points.map((p) => p.scale), [1, 2, 1]);
+});
+
+test('aiming needs perspective and a vanishing point; widths stay when it is turned off', () => {
+  const d = aimedDesign({ x: 300, y: 900 });
+  const kept = d.bundles[0].points.map((p) => p.scale);
+  d.bundles[0].aimVP = false;
+  d.vp = { x: 0, y: 0 };
+  normalizeDesign(d);
+  assert.deepEqual(d.bundles[0].points.map((p) => p.scale), kept);
+  assert.equal(isAimed({ ...d.bundles[0], aimVP: true, perspective: false }, d), false);
+  assert.equal(isAimed({ ...d.bundles[0], aimVP: true }, { ...d, vp: null }), false);
+});
+
+test('the default vanishing point sits beyond the narrower end', () => {
+  const b = bundle({ points: [{ x: 0, y: 0, scale: 2 }, { x: 400, y: 0, scale: 1 }] });
+  assert.deepEqual(defaultVanishingPoint(b), { x: 600, y: 0 });
+  const c = bundle({ points: [{ x: 0, y: 0 }, { x: 0, y: 400 }] });
+  assert.deepEqual(defaultVanishingPoint(c), { x: 0, y: -200 });
+});
+
+test('sanitizeDesign keeps a valid vanishing point and drops junk', () => {
+  assert.deepEqual(sanitizeDesign({ vp: { x: '5', y: 7 }, bundles: [] }).vp, { x: 5, y: 7 });
+  assert.equal(sanitizeDesign({ vp: { x: 'a', y: 1 }, bundles: [] }).vp, null);
+  assert.equal(sanitizeDesign({ bundles: [] }).vp, null);
 });

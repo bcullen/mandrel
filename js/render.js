@@ -54,6 +54,15 @@ export function noNewFold(design, id) {
   };
 }
 
+/**
+ * Validator for store.update when a change can affect every bundle (moving the vanishing point):
+ * no bundle may start folding. Bundles that already fold are left alone.
+ */
+export function noNewFoldAll(design) {
+  const before = new Map(design.bundles.map((b) => [b.id, bundleFolds(b)]));
+  return (d) => d.bundles.every((b) => before.get(b.id) !== false || !bundleFolds(b));
+}
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#000000');
 

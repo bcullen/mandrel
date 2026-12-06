@@ -121,7 +121,54 @@ const clampNum = (v, lo, hi, dflt) => {
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
 };
 
-/** Keep derived invariants: colors array length matches lineCount, etc. */
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** True when bundle `b`'s widths follow the design's shared vanishing point. */
+export const isAimed = (b, d) => !!(b.perspective && b.aimVP && d.vp);
+
+/**
+ * Widths of a bundle aimed at the vanishing point: each point's scale is proportional to its
+ * distance from it (s = vpK × distance), so a straight segment heading for the vanishing point
+ * converges on it exactly. When vpK isn't set yet, it is chosen so the bundle keeps its width where
+ * it is farthest from the vanishing point.
+ */
+export function aimScales(b, vp) {
+  if (!(b.vpK > 0)) {
+    const far = b.points.reduce((f, p) => (dist(p, vp) > dist(f, vp) ? p : f), b.points[0]);
+    b.vpK = (Number.isFinite(far.scale) ? far.scale : 1) / Math.max(1, dist(far, vp));
+  }
+  for (const p of b.points) {
+    p.scale = Math.round(clampNum(b.vpK * dist(p, vp), MIN_SCALE, MAX_SCALE, 1) * 1000) / 1000;
+  }
+}
+
+/**
+ * Set the width at point `i`. On a bundle aimed at the vanishing point this resizes the whole
+ * bundle instead, keeping its proportions (normalizeDesign then recomputes every point).
+ */
+export function setPointScale(b, i, s, d) {
+  if (isAimed(b, d)) b.vpK = s / Math.max(1, dist(b.points[i], d.vp));
+  else b.points[i].scale = s;
+}
+
+/**
+ * Where to put the vanishing point when a bundle is first aimed and the design has none: beyond the
+ * bundle's narrower end, along that end's direction, half the bundle's length away.
+ */
+export function defaultVanishingPoint(b) {
+  const pts = b.points;
+  const n = pts.length;
+  const scale = (p) => (Number.isFinite(p.scale) ? p.scale : 1);
+  const atEnd = scale(pts[n - 1]) < scale(pts[0]);
+  const [tip, prev] = atEnd ? [pts[n - 1], pts[n - 2]] : [pts[0], pts[1]];
+  let length = 0;
+  for (let i = 1; i < n; i++) length += dist(pts[i], pts[i - 1]);
+  const l = Math.max(1, dist(tip, prev));
+  const k = (0.5 * length) / l;
+  return { x: Math.round(tip.x + (tip.x - prev.x) * k), y: Math.round(tip.y + (tip.y - prev.y) * k) };
+}
+
+/** Keep derived invariants: colors array length matches lineCount, aimed widths, etc. */
 export function normalizeDesign(d) {
   for (const b of d.bundles) {
     b.lineCount = Math.round(clampNum(b.lineCount, 1, 8, 4));
@@ -129,6 +176,7 @@ export function normalizeDesign(d) {
       const base = b.colors.length ? b.colors : PALETTES[0].colors;
       b.colors = Array.from({ length: b.lineCount }, (_, i) => base[i % base.length]);
     }
+    if (isAimed(b, d)) aimScales(b, d.vp);
   }
   return d;
 }
@@ -165,6 +213,8 @@ export function sanitizeDesign(raw) {
       radiusAtEdge: !!b.radiusAtEdge,
       perspective: !!b.perspective,
       taper: b.taper === 'smooth' ? 'smooth' : 'linear',
+      aimVP: !!b.aimVP,
+      vpK: clampNum(b.vpK, 0, 100, 0),
       points,
     };
   }).filter((b) => b.points.length >= 2);
@@ -174,5 +224,9 @@ export function sanitizeDesign(raw) {
     while (seen.has(b.id)) b.id += 'x';
     seen.add(b.id);
   }
-  return normalizeDesign({ version: SCHEMA_VERSION, canvas: { width, height, background }, bundles });
+  const v = src.vp;
+  const vp = v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))
+    ? { x: clampNum(v.x, -100000, 100000, 0), y: clampNum(v.y, -100000, 100000, 0) }
+    : null;
+  return normalizeDesign({ version: SCHEMA_VERSION, canvas: { width, height, background }, vp, bundles });
 }

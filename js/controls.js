@@ -2,7 +2,7 @@
 import * as store from './state.js';
 import { PALETTES, paletteByName, paletteColors } from './palettes.js';
 import { randomBundle, randomDesign, uid } from './random.js';
-import { geometryFor, noNewFold, pointScale } from './render.js';
+import { geometryFor, noNewFold, noNewFoldAll, pointScale } from './render.js';
 import { deleteSelectedPoint, warnFold } from './editor.js';
 import { downloadSVG, copySVG, toast } from './export.js';
 import * as storage from './storage.js';
@@ -36,7 +36,19 @@ function editBundle(fn, key) {
 function editPoint(fn, key) {
   const { pointIndex } = store.getUI();
   if (pointIndex == null) return;
-  editBundle((b) => fn(b.points[pointIndex], b), key);
+  editBundle((b, d) => fn(b.points[pointIndex], b, d, pointIndex), key);
+}
+
+/** Move the shared vanishing point; refused if it would make any bundle fold. */
+function moveVanishingPoint(axis, v) {
+  const design = store.getDesign();
+  if (!design.vp) return;
+  const ok = store.update((d) => { d.vp[axis] = v; }, { key: `vp-${axis}`, validate: noNewFoldAll(design) });
+  if (!ok) {
+    forceSync = true;
+    try { sync(); } finally { forceSync = false; }
+    warnFold();
+  }
 }
 
 /** Top-left of the bundle's centerline points; the bundle's X/Y position. */
@@ -62,6 +74,7 @@ function resizeCanvas(w, h) {
     const sx = w / d.canvas.width;
     const sy = h / d.canvas.height;
     for (const b of d.bundles) for (const p of b.points) { p.x *= sx; p.y *= sy; }
+    if (d.vp) d.vp = { x: Math.round(d.vp.x * sx), y: Math.round(d.vp.y * sy) };
     d.canvas.width = w;
     d.canvas.height = h;
   }, { key: 'canvas-size' });
@@ -204,7 +217,20 @@ function sync() {
     const smooth = b.taper === 'smooth';
     $('taper-linear').setAttribute('aria-checked', String(!smooth));
     $('taper-smooth').setAttribute('aria-checked', String(smooth));
-    $('widths-reset').disabled = b.points.every((p) => pointScale(p) === 1);
+    const aimed = store.isAimed(b, design);
+    $('aim-vp').checked = !!b.aimVP;
+    $('vp-row').hidden = !aimed;
+    if (aimed) {
+      setVal($('vpx'), Math.round(design.vp.x));
+      setVal($('vpy'), Math.round(design.vp.y));
+    }
+    $('widths-reset').disabled = aimed || b.points.every((p) => pointScale(p) === 1);
+    $('widths-reset').title = aimed
+      ? 'Widths follow the vanishing point; turn off “Aim at vanishing point” to set them freely'
+      : 'Set every point back to 100% width';
+    $('width-help').innerHTML = aimed
+      ? 'Widths follow the vanishing point. A point’s <em>Width</em>, or the bars beside it, resizes the whole bundle.'
+      : 'Set each point’s width under <em>Selected point</em>, or drag the bars beside it on the canvas.';
     renderColors(b);
   }
 
@@ -224,6 +250,9 @@ function sync() {
     }
     $('radius-out').textContent = label;
     $('width-field').hidden = !b.perspective;
+    $('width-field').title = store.isAimed(b, design)
+      ? 'The bundle’s width at this point. It follows the vanishing point, so changing it resizes the whole bundle.'
+      : 'The bundle’s width at this point, relative to its stroke width and spacing';
     setVal($('width'), Math.round(pointScale(point) * 100));
     $('width-out').textContent = `${Math.round(pointScale(point) * 100)}%`;
     setVal($('px'), Math.round(point.x * 10) / 10);
@@ -345,6 +374,14 @@ export function initControls() {
   $('taper-linear').addEventListener('click', () => editBundle((b) => { b.taper = 'linear'; }));
   $('taper-smooth').addEventListener('click', () => editBundle((b) => { b.taper = 'smooth'; }));
   $('widths-reset').addEventListener('click', () => editBundle((b) => { for (const p of b.points) p.scale = 1; }));
+  $('aim-vp').addEventListener('change', (e) => editBundle((b, d) => {
+    b.aimVP = e.target.checked;
+    if (!b.aimVP) return; // the widths it had stay as ordinary per-point widths
+    b.vpK = 0; // fit to the current widths (see aimScales)
+    if (!d.vp) d.vp = store.defaultVanishingPoint(b);
+  }));
+  $('vpx').addEventListener('change', (e) => { const v = numOrNull(e.target.value); if (v != null) moveVanishingPoint('x', v); else sync(); });
+  $('vpy').addEventListener('change', (e) => { const v = numOrNull(e.target.value); if (v != null) moveVanishingPoint('y', v); else sync(); });
 
   $('palette').addEventListener('change', updatePaletteButtons);
   $('palette-apply').addEventListener('click', () => editBundle((b, d) => {
@@ -421,7 +458,7 @@ export function initControls() {
   $('turn-round').addEventListener('click', () => editPoint((p) => { p.corner.type = 'round'; }));
   $('turn-angle').addEventListener('click', () => editPoint((p) => { p.corner.type = 'angle'; }));
   $('radius').addEventListener('input', (e) => editPoint((p) => { p.corner.radius = Number(e.target.value); }, 'radius'));
-  $('width').addEventListener('input', (e) => editPoint((p) => { p.scale = Number(e.target.value) / 100; }, 'width'));
+  $('width').addEventListener('input', (e) => editPoint((p, b, d, i) => store.setPointScale(b, i, Number(e.target.value) / 100, d), 'width'));
   $('px').addEventListener('change', (e) => editPoint((p) => { p.x = Number(e.target.value) || 0; }));
   $('py').addEventListener('change', (e) => editPoint((p) => { p.y = Number(e.target.value) || 0; }));
   $('point-del').addEventListener('click', () => deleteSelectedPoint());
