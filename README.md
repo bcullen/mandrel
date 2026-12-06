@@ -1,6 +1,6 @@
 # Mandrel
 
-Customizable SVG retro line generator. 
+Customizable bendy line SVG generator. 
 
 ## Features
 

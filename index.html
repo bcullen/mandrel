@@ -120,10 +120,15 @@
             <button id="colors-shuffle">Shuffle</button>
           </div>
           <ol id="colors" class="colors"></ol>
-          <div class="row">
+          <div class="row" id="palette-actions">
             <button id="palette-save" title="Save this bundle’s colors (and the background) as a palette in this browser">Save as palette</button>
             <button id="palette-delete" title="Delete the selected saved palette">Delete palette</button>
           </div>
+          <form class="row icon-row" id="palette-save-form" hidden>
+            <input id="palette-name" type="text" class="grow" placeholder="Palette name" maxlength="60" aria-label="Palette name" autocomplete="off">
+            <button type="submit" class="icon primary" title="Save palette" aria-label="Save palette"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg></button>
+            <button type="button" id="palette-save-cancel" class="icon" title="Cancel" aria-label="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+          </form>
         </div>
       </details>
 

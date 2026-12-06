@@ -87,6 +87,9 @@ button:hover:not(:disabled) { border-color: #c5bcac; background: #faf7f1; }
 button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 button.primary:hover:not(:disabled) { background: #cf4a24; border-color: #cf4a24; }
+button.icon { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; flex: none; }
+button.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.row.icon-row { align-items: center; gap: 6px; }
 :focus-visible { outline: 2px solid var(--select); outline-offset: 1px; }
 
 .segmented { display: flex; margin: 4px 0; }

@@ -339,18 +339,41 @@ export function initControls() {
     b.colors = paletteColors(pal, b.lineCount);
     if (pal.bg && d.canvas.background !== 'transparent' && d.bundles.length === 1) d.canvas.background = pal.bg;
   }));
+  // Save as palette: swaps the Save/Delete buttons for an inline name field with save (✓) and cancel (✕).
+  const showPaletteForm = (open) => {
+    $('palette-actions').hidden = open;
+    $('palette-save-form').hidden = !open;
+  };
   $('palette-save').addEventListener('click', () => {
-    const b = store.selectedBundle();
-    if (!b) return;
     const current = $('palette').value;
-    const suggested = current.startsWith('c:') ? current.slice(2) : '';
-    const name = prompt('Save these colors as a palette named', suggested)?.trim().slice(0, 60);
-    if (!name) return;
-    if (PALETTES.some((p) => p.name === name)) { toast(`“${name}” is a built-in palette; pick another name`, 'error'); return; }
-    if (storage.listPalettes().some((p) => p.name === name) && !confirm(`Overwrite saved palette “${name}”?`)) return;
+    $('palette-name').value = current.startsWith('c:') ? current.slice(2) : '';
+    showPaletteForm(true);
+    $('palette-name').focus();
+    $('palette-name').select();
+  });
+  const cancelPaletteForm = () => {
+    showPaletteForm(false);
+    $('palette-save').focus();
+  };
+  $('palette-save-cancel').addEventListener('click', cancelPaletteForm);
+  $('palette-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); cancelPaletteForm(); }
+  });
+  $('palette-save-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const b = store.selectedBundle();
+    const input = $('palette-name');
+    const name = input.value.trim();
+    const retry = (msg) => { toast(msg, 'error'); input.focus(); };
+    if (!b) return;
+    if (!name) { retry('Enter a palette name'); return; }
+    if (PALETTES.some((p) => p.name === name)) { retry(`“${name}” is a built-in palette; pick another name`); return; }
+    if (storage.listPalettes().some((p) => p.name === name) && !confirm(`Overwrite saved palette “${name}”?`)) { input.focus(); return; }
     const { background } = store.getDesign().canvas;
     if (storage.savePalette(name, { bg: background === 'transparent' ? null : background, colors: b.colors.slice() })) {
       renderPalettes(`c:${name}`);
+      showPaletteForm(false);
+      $('palette-save').focus();
       toast(`Saved palette “${name}”`);
     }
   });
