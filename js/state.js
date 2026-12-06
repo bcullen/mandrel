@@ -5,6 +5,9 @@ export const SCHEMA_VERSION = 1;
 const HISTORY_LIMIT = 100;
 const COALESCE_MS = 1000;
 const HEX = /^#[0-9a-f]{6}$/i;
+/** Range of a point's width scale in perspective mode (5%–400%). */
+export const MIN_SCALE = 0.05;
+export const MAX_SCALE = 4;
 
 let design = null;
 let ui = { bundleId: null, pointIndex: null };
@@ -147,6 +150,7 @@ export function sanitizeDesign(raw) {
           type: p.corner?.type === 'angle' ? 'angle' : 'round',
           radius: clampNum(p.corner?.radius, 0, 5000, 40),
         },
+        scale: clampNum(p.scale, MIN_SCALE, MAX_SCALE, 1),
       }));
     const lineCount = Math.round(clampNum(b.lineCount, 1, 8, 4));
     const colors = (Array.isArray(b.colors) ? b.colors : []).filter((x) => HEX.test(x));
@@ -159,6 +163,8 @@ export function sanitizeDesign(raw) {
       cap: b.cap === 'round' ? 'round' : 'butt',
       knockout: !!b.knockout,
       radiusAtEdge: !!b.radiusAtEdge,
+      perspective: !!b.perspective,
+      taper: b.taper === 'smooth' ? 'smooth' : 'linear',
       points,
     };
   }).filter((b) => b.points.length >= 2);

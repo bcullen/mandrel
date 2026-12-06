@@ -114,6 +114,17 @@
             <label class="check" title="Draw a background-colored band under this bundle so it cleanly covers bundles beneath"><input id="knockout" type="checkbox"> Knockout</label>
           </div>
           <label class="check" title="Measure each turn’s inner radius on the inside edge of the innermost line instead of its center, so the curve inside the bend has exactly that radius (and only becomes a sharp corner at 0)"><input id="radius-edge" type="checkbox"> Inner radius at line edge</label>
+          <label class="check" title="Let the bundle’s width change along its path: set a width for each point, and the lines and gaps narrow or fan out between them"><input id="perspective" type="checkbox"> Perspective</label>
+          <div id="perspective-controls">
+            <div class="row">
+              <div class="segmented grow" role="radiogroup" aria-label="Taper">
+                <button id="taper-linear" role="radio" title="Straight stripes that converge like true perspective">Linear</button>
+                <button id="taper-smooth" role="radio" title="Curved stripes that ease from one width to the next">Smooth</button>
+              </div>
+              <button id="widths-reset" title="Set every point back to 100% width">Reset widths</button>
+            </div>
+            <p class="muted small">Set each point’s width under <em>Selected point</em>, or drag the bars beside it on the canvas.</p>
+          </div>
           <div class="row">
             <label class="field grow">Palette <select id="palette"></select></label>
             <button id="palette-apply">Apply</button>
@@ -145,6 +156,9 @@
           </div>
           <label class="field" id="radius-field">Inner radius <output id="radius-out"></output>
             <input id="radius" type="range" min="0" max="600" step="1">
+          </label>
+          <label class="field" id="width-field" title="The bundle’s width at this point, relative to its stroke width and spacing">Width <output id="width-out"></output>
+            <input id="width" type="range" min="5" max="400" step="1">
           </label>
           <div class="row">
             <label class="field">X <input id="px" type="number" step="1"></label>

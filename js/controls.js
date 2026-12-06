@@ -2,7 +2,7 @@
 import * as store from './state.js';
 import { PALETTES, paletteByName, paletteColors } from './palettes.js';
 import { randomBundle, randomDesign, uid } from './random.js';
-import { geometryFor, noNewFold } from './render.js';
+import { geometryFor, noNewFold, pointScale } from './render.js';
 import { deleteSelectedPoint, warnFold } from './editor.js';
 import { downloadSVG, copySVG, toast } from './export.js';
 import * as storage from './storage.js';
@@ -199,6 +199,12 @@ function sync() {
     setVal($('cap'), b.cap);
     $('knockout').checked = b.knockout;
     $('radius-edge').checked = !!b.radiusAtEdge;
+    $('perspective').checked = !!b.perspective;
+    $('perspective-controls').hidden = !b.perspective;
+    const smooth = b.taper === 'smooth';
+    $('taper-linear').setAttribute('aria-checked', String(!smooth));
+    $('taper-smooth').setAttribute('aria-checked', String(smooth));
+    $('widths-reset').disabled = b.points.every((p) => pointScale(p) === 1);
     renderColors(b);
   }
 
@@ -217,6 +223,9 @@ function sync() {
       if (c && c.kind === 'round' && c.clamped) label += ` (fits: ${Math.max(0, Math.round(c.effectiveInnerRadius))})`;
     }
     $('radius-out').textContent = label;
+    $('width-field').hidden = !b.perspective;
+    setVal($('width'), Math.round(pointScale(point) * 100));
+    $('width-out').textContent = `${Math.round(pointScale(point) * 100)}%`;
     setVal($('px'), Math.round(point.x * 10) / 10);
     setVal($('py'), Math.round(point.y * 10) / 10);
     $('point-del').disabled = end || b.points.length <= 2;
@@ -332,6 +341,10 @@ export function initControls() {
   $('cap').addEventListener('change', (e) => editBundle((b) => { b.cap = e.target.value; }));
   $('knockout').addEventListener('change', (e) => editBundle((b) => { b.knockout = e.target.checked; }));
   $('radius-edge').addEventListener('change', (e) => editBundle((b) => { b.radiusAtEdge = e.target.checked; }));
+  $('perspective').addEventListener('change', (e) => editBundle((b) => { b.perspective = e.target.checked; }));
+  $('taper-linear').addEventListener('click', () => editBundle((b) => { b.taper = 'linear'; }));
+  $('taper-smooth').addEventListener('click', () => editBundle((b) => { b.taper = 'smooth'; }));
+  $('widths-reset').addEventListener('click', () => editBundle((b) => { for (const p of b.points) p.scale = 1; }));
 
   $('palette').addEventListener('change', updatePaletteButtons);
   $('palette-apply').addEventListener('click', () => editBundle((b, d) => {
@@ -408,6 +421,7 @@ export function initControls() {
   $('turn-round').addEventListener('click', () => editPoint((p) => { p.corner.type = 'round'; }));
   $('turn-angle').addEventListener('click', () => editPoint((p) => { p.corner.type = 'angle'; }));
   $('radius').addEventListener('input', (e) => editPoint((p) => { p.corner.radius = Number(e.target.value); }, 'radius'));
+  $('width').addEventListener('input', (e) => editPoint((p) => { p.scale = Number(e.target.value) / 100; }, 'width'));
   $('px').addEventListener('change', (e) => editPoint((p) => { p.x = Number(e.target.value) || 0; }));
   $('py').addEventListener('change', (e) => editPoint((p) => { p.y = Number(e.target.value) || 0; }));
   $('point-del').addEventListener('click', () => deleteSelectedPoint());

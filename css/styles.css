@@ -58,6 +58,9 @@ a:hover, a:focus {color: var(--select); text-decoration: underline; }
 /* Overlay */
 .hit { fill: none; stroke: transparent; pointer-events: stroke; cursor: pointer; }
 .hit.selected { cursor: copy; }
+.hit.fill { stroke: none; pointer-events: fill; }
+.whandle { fill: #fff; stroke: var(--select); cursor: grab; }
+.whandle.active { fill: var(--select); stroke: #fff; }
 .spine { fill: none; stroke: var(--select); pointer-events: none; opacity: .85; }
 .handle { fill: #fff; stroke: var(--select); cursor: grab; }
 .handle.end { fill: #dbe8ff; }

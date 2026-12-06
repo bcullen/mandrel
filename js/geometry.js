@@ -53,10 +53,13 @@ export function miterOffset(n1, n2, d) {
  * @param {number} radiusBase distance from the centerline to where a corner's radius is
  *   measured: maxOffset measures it on the innermost line's center, maxOffset + strokeWidth / 2
  *   on that line's inside edge (the visible curve in the bend).
+ * @param {{scaled?: boolean}} opts  scaled: use each point's `scale` (perspective), so the bundle's
+ *   width at a corner is maxOffset × scale. Otherwise every scale is 1.
  */
-export function bundleGeometry(points, maxOffset = 0, radiusBase = maxOffset) {
+export function bundleGeometry(points, maxOffset = 0, radiusBase = maxOffset, { scaled = false } = {}) {
   const pts = dedupe(points);
   const n = pts.length;
+  const scales = pts.map((p) => (scaled ? Number(p.scale) || 1 : 1));
   const dirs = [];
   const lens = [];
   for (let i = 0; i < n - 1; i++) {
@@ -73,19 +76,23 @@ export function bundleGeometry(points, maxOffset = 0, radiusBase = maxOffset) {
     const theta = Math.acos(Math.max(-1, Math.min(1, dot(u1, u2)))); // deflection angle
     const s = c >= 0 ? 1 : -1; // +1: turning toward +normal (clockwise on screen)
     const type = pts[i].corner?.type === 'angle' ? 'angle' : 'round';
+    // The bundle's width at this corner (perspective scales it; through a fillet it is constant).
+    const sc = scales[i];
+    const mo = maxOffset * sc;
+    const rb = radiusBase * sc;
     if (theta < 1e-3) {
-      corners[i] = { kind: 'straight', theta, s };
+      corners[i] = { kind: 'straight', theta, s, sc };
     } else if (type === 'angle') {
       // The innermost line's miter point sits this far back along each segment.
       const half = Math.tan(theta / 2);
-      corners[i] = { kind: 'angle', theta, s, bevel: theta > MAX_MITER_DEFLECTION, half, t: maxOffset * half };
+      corners[i] = { kind: 'angle', theta, s, sc, bevel: theta > MAX_MITER_DEFLECTION, half, t: mo * half };
     } else {
       const innerRadius = Math.max(0, Number(pts[i].corner?.radius) || 0);
-      const R = innerRadius + radiusBase;
+      const R = innerRadius + rb;
       const half = Math.tan(theta / 2);
       // minT: the shortest tangent that keeps the innermost line's radius >= 0 (R >= maxOffset).
       const t = R * half;
-      corners[i] = { kind: 'round', theta, s, half, wantR: R, t, minT: Math.min(t, maxOffset * half) };
+      corners[i] = { kind: 'round', theta, s, sc, rb, half, wantR: R, t, minT: Math.min(t, mo * half) };
     }
   }
 
@@ -115,12 +122,12 @@ export function bundleGeometry(points, maxOffset = 0, radiusBase = maxOffset) {
     c.clamped = t < c.t - EPS;
     c.t = t;
     c.R = c.half > EPS ? c.t / c.half : c.wantR;
-    c.effectiveInnerRadius = c.R - radiusBase;
+    c.effectiveInnerRadius = c.R - c.rb;
     c.T1 = sub(pts[i], mul(dirs[i - 1], c.t));
     c.T2 = add(pts[i], mul(dirs[i], c.t));
   }
 
-  return { pts, dirs, lens, corners, maxOffset, radiusBase };
+  return { pts, dirs, lens, corners, scales, maxOffset, radiusBase };
 }
 
 /**
@@ -136,7 +143,7 @@ export function foldingCorners(geom) {
   corners.forEach((c, i) => {
     if (!c) return;
     if (c.kind === 'angle' && c.bevel) bad.add(i);
-    if (c.kind === 'round' && c.R < maxOffset - 1e-3) bad.add(i);
+    if (c.kind === 'round' && c.R < maxOffset * c.sc - 1e-3) bad.add(i);
   });
   const ext = (c) => (c && c.kind !== 'straight' ? c.t : 0);
   lens.forEach((L, j) => {
@@ -445,4 +452,263 @@ export function selfOverlapPieces(geom, w) {
     }
   }
   return { total, pieces, step: h };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Perspective: lines whose width changes along the bundle.
+//
+// Every point has a scale, and an edge at base offset d sits at d × scale. At a corner the scale is
+// that point's own; between corners it is interpolated, and each edge is still an exact path:
+//  - 'smooth': along each straight run the scale eases (3t² − 2t³) from one corner's to the next's,
+//    so the edge P(t) + n·d·s(t) is a cubic polynomial, i.e. an exact cubic Bézier. Its slope matches
+//    the centerline at both ends, so it meets the concentric fillet arcs (constant scale) smoothly.
+//  - 'linear': the scale changes linearly along each segment, so every edge is a straight line through
+//    the corners' scaled miter points and the stripes converge like true perspective. At a rounded turn
+//    each edge gets its own circular fillet, tangent to both of its lines.
+// An edge is a list of primitives tagged with the centerline distance [s0, s1] they span (as in
+// offsetPrims), so all the edges of a bundle can be cut at the same cross-section:
+// { kind: 'L', p0, p1 } | { kind: 'A', c, r, a0, dA, p0, p1 } | { kind: 'C', p0, c1, c2, p1 }.
+
+/** Centerline distance range of each segment's straight run, matching offsetPrims(geom, 0). */
+function runLayout(geom) {
+  const { lens, corners } = geom;
+  const tc = (c) => (c && c.kind === 'round' ? c.t : 0);
+  const runs = [];
+  let s = 0;
+  for (let j = 0; j < lens.length; j++) {
+    const run = Math.max(0, lens[j] - tc(corners[j]) - tc(corners[j + 1]));
+    runs.push({ s0: s, s1: s + run });
+    s += run;
+    const c = corners[j + 1];
+    if (c && c.kind === 'round') s += c.R * c.theta;
+  }
+  return runs;
+}
+
+function arcPrim(center, r, p0, p1, dA) {
+  const v = sub(p0, center);
+  return { kind: 'A', c: center, r, a0: Math.atan2(v.y, v.x), dA, p0, p1 };
+}
+
+/** Where an edge at offset D enters and leaves a sharp corner (a miter point, or a bevel's two ends). */
+function sharpJunction(P, n1, n2, D, bevel) {
+  if (bevel) return { entry: add(P, mul(n1, D)), exit: add(P, mul(n2, D)) };
+  const m = add(P, miterOffset(n1, n2, D));
+  return { entry: m, exit: m };
+}
+
+/** The concentric fillet arc of a rounded corner for an edge at offset D, or null if it collapses. */
+function concentricJunction(c, n1, n2, D) {
+  const r = c.R - c.s * D;
+  if (r <= 0.01) return null;
+  const entry = add(c.T1, mul(n1, D));
+  const exit = add(c.T2, mul(n2, D));
+  return { entry, exit, arc: arcPrim(add(c.T1, mul(n1, c.s * c.R)), r, entry, exit, c.s * c.theta) };
+}
+
+function smoothEdgePrims(geom, d) {
+  const { pts, dirs, corners, scales } = geom;
+  const n = pts.length;
+  const runs = runLayout(geom);
+  const J = corners.map((c, i) => {
+    if (!c) return null;
+    const n1 = normal(dirs[i - 1]);
+    const n2 = normal(dirs[i]);
+    const D = d * c.sc;
+    if (c.kind === 'round') {
+      return concentricJunction(c, n1, n2, D) || sharpJunction(pts[i], n1, n2, D, c.theta > MAX_MITER_DEFLECTION);
+    }
+    return sharpJunction(pts[i], n1, n2, D, c.kind === 'angle' && c.bevel);
+  });
+  const prims = [];
+  for (let j = 0; j < n - 1; j++) {
+    const u = dirs[j];
+    const A = J[j]?.exit ?? add(pts[j], mul(normal(u), d * scales[j]));
+    const B = J[j + 1]?.entry ?? add(pts[j + 1], mul(normal(u), d * scales[j + 1]));
+    const { s0, s1 } = runs[j];
+    if (Math.abs(d * (scales[j + 1] - scales[j])) < 1e-9) {
+      prims.push({ kind: 'L', p0: A, p1: B, s0, s1 });
+    } else {
+      // Both ends leave along the centerline: the ease has zero slope there.
+      const k = mul(u, dot(sub(B, A), u) / 3);
+      prims.push({ kind: 'C', p0: A, c1: add(A, k), c2: sub(B, k), p1: B, s0, s1 });
+    }
+    const arc = J[j + 1]?.arc;
+    if (arc) prims.push({ ...arc, s0: s1, s1: runs[j + 1].s0 });
+  }
+  return prims;
+}
+
+function linearEdgePrims(geom, d) {
+  const { pts, dirs, corners, scales } = geom;
+  const n = pts.length;
+  const runs = runLayout(geom);
+  const J = pts.map((P, i) => {
+    const c = corners[i];
+    if (!c) {
+      const q = add(P, mul(normal(dirs[i === 0 ? 0 : i - 1]), d * scales[i]));
+      return { entry: q, exit: q };
+    }
+    const n1 = normal(dirs[i - 1]);
+    const n2 = normal(dirs[i]);
+    const D = d * c.sc;
+    if (c.kind !== 'round') return sharpJunction(P, n1, n2, D, c.kind === 'angle' && c.bevel);
+    const r = c.R - c.s * D;
+    if (r <= 0.01) return sharpJunction(P, n1, n2, D, c.theta > MAX_MITER_DEFLECTION);
+    // Near a full reversal the lines meet far away, so keep the concentric arc there.
+    if (c.theta > MAX_MITER_DEFLECTION) return concentricJunction(c, n1, n2, D);
+    const v = add(P, miterOffset(n1, n2, D));
+    return { entry: v, exit: v, fillet: { s: c.s, r } };
+  });
+
+  // Each edge's own fillet: tangent to its lines in and out, with the concentric radius.
+  const fillets = [];
+  for (let i = 1; i < n - 1; i++) {
+    const f = J[i].fillet;
+    if (!f) continue;
+    const V = J[i].entry;
+    const w1 = sub(V, J[i - 1].exit);
+    const w2 = sub(J[i + 1].entry, V);
+    const u1 = norm(w1);
+    const u2 = norm(w2);
+    const th = Math.acos(Math.max(-1, Math.min(1, dot(u1, u2))));
+    // A line that runs backwards (the bundle folds here) or no real turn: leave it sharp.
+    if (len(w1) < EPS || len(w2) < EPS || th < 1e-3 || cross(u1, u2) * f.s <= 0) {
+      J[i].fillet = null;
+      continue;
+    }
+    const half = Math.tan(th / 2);
+    Object.assign(f, { V, u1, u2, th, half, t: f.r * half, L1: len(w1), L2: len(w2) });
+    fillets[i] = f;
+  }
+  // Two fillets on one line can't overlap: shrink both in proportion.
+  for (let j = 0; j < n - 1; j++) {
+    const a = fillets[j];
+    const b = fillets[j + 1];
+    const need = (a ? a.t : 0) + (b ? b.t : 0);
+    const L = a ? a.L2 : b ? b.L1 : 0;
+    if (need > L && need > 0) {
+      const k = L / need;
+      if (a) a.tMax = Math.min(a.tMax ?? Infinity, a.t * k);
+      if (b) b.tMax = Math.min(b.tMax ?? Infinity, b.t * k);
+    }
+  }
+  fillets.forEach((f, i) => {
+    if (!f) return;
+    const t = Math.min(f.t, f.tMax ?? Infinity);
+    const r = t / f.half;
+    const entry = sub(f.V, mul(f.u1, t));
+    const exit = add(f.V, mul(f.u2, t));
+    J[i] = { entry, exit, arc: arcPrim(add(entry, mul(normal(f.u1), f.s * r)), r, entry, exit, f.s * f.th) };
+  });
+
+  const prims = [];
+  for (let j = 0; j < n - 1; j++) {
+    const { s0, s1 } = runs[j];
+    prims.push({ kind: 'L', p0: J[j].exit, p1: J[j + 1].entry, s0, s1 });
+    const arc = J[j + 1].arc;
+    if (arc) prims.push({ ...arc, s0: s1, s1: runs[j + 1].s0 });
+  }
+  return prims;
+}
+
+/** The edge at base offset `d` of a perspective bundle (geometry built with `scaled`). */
+export function edgePrims(geom, d, taper = 'linear') {
+  if (geom.pts.length < 2) return [];
+  return taper === 'smooth' ? smoothEdgePrims(geom, d) : linearEdgePrims(geom, d);
+}
+
+/** The same edge, run the other way. */
+export function reversePrims(prims) {
+  return prims.slice().reverse().map((p) => {
+    if (p.kind === 'A') return { ...p, p0: p.p1, p1: p.p0, a0: p.a0 + p.dA, dA: -p.dA };
+    if (p.kind === 'C') return { ...p, p0: p.p1, p1: p.p0, c1: p.c2, c2: p.c1 };
+    return { ...p, p0: p.p1, p1: p.p0 };
+  });
+}
+
+/** Path commands for primitives, continuing from point `from` (a line bridges any gap). */
+function primsD(prims, from = null) {
+  let out = '';
+  let last = from;
+  for (const p of prims) {
+    if (!last) out += `M${pt(p.p0)}`;
+    else if (dist(last, p.p0) > 0.01) out += `L${pt(p.p0)}`;
+    if (p.kind === 'C') out += `C${pt(p.c1)} ${pt(p.c2)} ${pt(p.p1)}`;
+    else if (p.kind === 'A') out += `A${fmt(p.r)} ${fmt(p.r)} 0 ${Math.abs(p.dA) > Math.PI ? 1 : 0} ${p.dA > 0 ? 1 : 0} ${pt(p.p1)}`;
+    else if (dist(p.p0, p.p1) > 0.01) out += `L${pt(p.p1)}`;
+    last = p.p1;
+  }
+  return out;
+}
+
+/** Open path `d` for an edge. */
+export const edgePathD = (prims) => primsD(prims);
+
+const lerp = (a, b, t) => add(a, mul(sub(b, a), t));
+const bez = (p, t) => {
+  const m = 1 - t;
+  return add(add(mul(p.p0, m * m * m), mul(p.c1, 3 * m * m * t)), add(mul(p.c2, 3 * m * t * t), mul(p.p1, t * t * t)));
+};
+const bezD = (p, t) => {
+  const m = 1 - t;
+  return add(add(mul(sub(p.c1, p.p0), 3 * m * m), mul(sub(p.c2, p.c1), 6 * m * t)), mul(sub(p.p1, p.c2), 3 * t * t));
+};
+
+/** The part of a primitive between fractions fa and fb of it. Exact for lines, arcs and cubics. */
+function slicePrim(p, fa, fb) {
+  if (fa <= 0 && fb >= 1) return p;
+  if (p.kind === 'L') return { ...p, p0: lerp(p.p0, p.p1, fa), p1: lerp(p.p0, p.p1, fb) };
+  if (p.kind === 'A') {
+    const at = (f) => {
+      const a = p.a0 + p.dA * f;
+      return { x: p.c.x + p.r * Math.cos(a), y: p.c.y + p.r * Math.sin(a) };
+    };
+    return { ...p, a0: p.a0 + p.dA * fa, dA: p.dA * (fb - fa), p0: fa <= 0 ? p.p0 : at(fa), p1: fb >= 1 ? p.p1 : at(fb) };
+  }
+  const k = (fb - fa) / 3;
+  const q0 = fa <= 0 ? p.p0 : bez(p, fa);
+  const q1 = fb >= 1 ? p.p1 : bez(p, fb);
+  return { ...p, p0: q0, c1: add(q0, mul(bezD(p, fa), k)), c2: sub(q1, mul(bezD(p, fb), k)), p1: q1 };
+}
+
+/** The part of an edge between centerline distances a and b. */
+export function sliceEdge(prims, a, b) {
+  const out = [];
+  for (const p of prims) {
+    if (p.s1 < a || p.s0 > b) continue;
+    const span = p.s1 - p.s0;
+    const fa = span > EPS ? Math.max(0, (a - p.s0) / span) : 0;
+    const fb = span > EPS ? Math.min(1, (b - p.s0) / span) : 1;
+    out.push(slicePrim(p, fa, fb));
+  }
+  return out;
+}
+
+/** Path commands closing a band's end from `from` to `to`; `u` points out of the band. */
+function capD(from, to, u, cap) {
+  const w = dist(from, to);
+  if (w <= 0.01) return '';
+  if (cap === 'round') return `A${fmt(w / 2)} ${fmt(w / 2)} 0 0 1 ${pt(to)}`;
+  if (cap === 'square' && u) {
+    const e = mul(u, w / 2);
+    return `L${pt(add(from, e))}L${pt(add(to, e))}L${pt(to)}`;
+  }
+  return `L${pt(to)}`;
+}
+
+/**
+ * Closed outline between edges `lo` and `hi` (lo at the smaller offset), cut to centerline distances
+ * [a, b]. capStart / capEnd ('butt' | 'round' | 'square') close the ends; uStart / uEnd are the
+ * bundle's travel directions there (for square caps).
+ */
+export function bandPathD(lo, hi, { a = -Infinity, b = Infinity, capStart = 'butt', capEnd = 'butt', uStart = null, uEnd = null } = {}) {
+  const L = sliceEdge(lo, a, b);
+  const H = reversePrims(sliceEdge(hi, a, b));
+  if (!L.length || !H.length) return '';
+  let out = primsD(L);
+  out += capD(L[L.length - 1].p1, H[0].p0, uEnd, capEnd);
+  out += primsD(H, H[0].p0);
+  out += capD(H[H.length - 1].p1, L[0].p0, uStart && mul(uStart, -1), capStart);
+  return `${out}Z`;
 }

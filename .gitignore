@@ -1,3 +1,4 @@
 _source/
 .DS_Store
 node_modules/
+.cc-history/
