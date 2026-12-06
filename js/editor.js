@@ -1,13 +1,13 @@
 // Stage rendering and pointer interaction: select bundles, add/drag/delete turn points.
 import * as store from './state.js';
 import { renderArt, geometryFor, bundleWidth } from './render.js';
-import { offsetPathD, nearestPointOnPolyline, fmt } from './geometry.js';
+import { offsetPathD, nearestPointOnPolyline, fmt, boundsCenter, flipPoints, rotatePoints } from './geometry.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const GRID = 20;
 const DRAG_THRESHOLD_PX = 3;
 
-let stage, artDefs, ghost, art, overlay, hint, slideX, slideY;
+let stage, artDefs, ghost, art, overlay, hint, slideX, slideY, tools;
 let drag = null;
 let dragSeq = 0;
 
@@ -49,16 +49,12 @@ export function renderStage() {
 const SLIDER_GAP_PX = 8;
 
 /** Center of a bundle's turn-point bounding box. */
-function bundleCenter(b) {
-  const xs = b.points.map((p) => p.x);
-  const ys = b.points.map((p) => p.y);
-  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-}
+const bundleCenter = (b) => boundsCenter(b.points);
 
 /** Show the X/Y sliders beside the canvas frame for the selected bundle, and sync their values. */
 function syncSliders() {
   const b = store.selectedBundle();
-  slideX.hidden = slideY.hidden = !b;
+  slideX.hidden = slideY.hidden = tools.hidden = !b;
   if (!b) return;
   const { width: W, height: H } = store.getDesign().canvas;
   const frame = $('canvas-frame').getBoundingClientRect();
@@ -77,6 +73,7 @@ function syncSliders() {
     height: `${frame.height + thumb}px`,
     left: `${left - SLIDER_GAP_PX - thumb}px`,
   });
+  Object.assign(tools.style, { top: `${top}px`, left: `${left + frame.width + SLIDER_GAP_PX}px` });
   slideX.max = W;
   slideY.max = H;
   slideX.min = slideY.min = 0;
@@ -97,6 +94,22 @@ function onSlide(axis, value) {
     (d) => { for (const p of d.bundles.find((x) => x.id === b.id).points) p[axis] += delta; },
     { key: `slide-${axis}-${b.id}` },
   );
+}
+
+/** Flip or rotate the selected bundle about its center. */
+function transformBundle(action) {
+  const b = store.selectedBundle();
+  if (!b) return;
+  store.update((d) => {
+    const bb = d.bundles.find((x) => x.id === b.id);
+    if (action === 'flip-h' || action === 'flip-v') {
+      flipPoints(bb.points, action === 'flip-h' ? 'x' : 'y');
+      // A mirror image also swaps which side of the path each line is on.
+      bb.colors.reverse();
+    } else {
+      rotatePoints(bb.points, action === 'rotate-cw' ? 15 : -15);
+    }
+  });
 }
 
 function renderOverlay() {
@@ -293,6 +306,11 @@ export function initEditor() {
   hint = $('hint');
   slideX = $('slide-x');
   slideY = $('slide-y');
+  tools = $('stage-tools');
+  tools.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (btn) transformBundle(btn.dataset.action);
+  });
   slideX.addEventListener('input', () => onSlide('x', slideX.value));
   slideY.addEventListener('input', () => onSlide('y', slideY.value));
   stage.addEventListener('pointerdown', onPointerDown);

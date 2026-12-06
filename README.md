@@ -17,6 +17,7 @@ Everything runs client-side as static files (vanilla JS modules, no build step),
   - Drag a handle to move it. **Shift** snaps to 45° and **Alt/Option** snaps to a 20px grid.
   - Set each turn to **Rounded** (with an inner-radius control) or **Angled**.
   - **Inner radius at line edge** (per bundle) measures the inner radius on the inside edge of the innermost line instead of its center, so the curve inside the bend matches the radius you set rather than collapsing to a sharp corner when the radius is smaller than half the stroke width.
+  - The toolbar beside the canvas's top-right corner flips the selected bundle horizontally or vertically, or rotates it by ±15°.
   - Arrow keys nudge the selected point (**Shift** ×10). **Delete** removes it. **Esc** deselects.
   - Undo and redo: **Ctrl/Cmd+Z** and **Shift+Ctrl/Cmd+Z**.
 - Export: download an `.svg` file, or copy the SVG code.

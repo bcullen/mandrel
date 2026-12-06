@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bundleGeometry, offsetPathD, buildOffsetPath, nearestPointOnPolyline, miterOffset, normal,
+  bundleGeometry, offsetPathD, flipPoints, rotatePoints, buildOffsetPath, nearestPointOnPolyline, miterOffset, normal,
 } from '../js/geometry.js';
 import { sanitizeDesign } from '../js/state.js';
 import { renderSVG, bundleOffsets, geometryFor } from '../js/render.js';
@@ -157,4 +157,21 @@ test('sanitizeDesign rejects junk', () => {
   assert.equal(d.canvas.width, 1600);
   assert.equal(d.canvas.background, '#f6ecd9');
   assert.equal(d.bundles.length, 0);
+});
+
+test('flipPoints mirrors about the bounding-box center', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 100, y: 20 }, { x: 40, y: 80 }];
+  flipPoints(pts, 'x');
+  assert.deepEqual(pts.map((p) => [p.x, p.y]), [[100, 0], [0, 20], [60, 80]]);
+  flipPoints(pts, 'y');
+  assert.deepEqual(pts.map((p) => [p.x, p.y]), [[100, 80], [0, 60], [60, 0]]);
+});
+
+test('rotatePoints turns about the center and keeps distances', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 200, y: 0 }];
+  rotatePoints(pts, 90); // clockwise on screen (y down)
+  assert.deepEqual(pts.map((p) => [p.x, p.y]), [[100, -100], [100, 100]]);
+  rotatePoints(pts, 15);
+  rotatePoints(pts, -15);
+  assert.deepEqual(pts.map((p) => [p.x, p.y]), [[100, -100], [100, 100]]);
 });
