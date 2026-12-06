@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mandrel — Retro Line SVG Generator</title>
+  <meta name="description" content="Generate retro parallel-line SVG artwork in the browser.">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <main class="app">
+    <section class="stage-wrap" aria-label="Canvas">
+      <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Design preview">
+        <defs>
+          <pattern id="checker" width="20" height="20" patternUnits="userSpaceOnUse">
+            <rect width="20" height="20" fill="#ffffff"/>
+            <rect width="10" height="10" fill="#e3e3e3"/>
+            <rect x="10" y="10" width="10" height="10" fill="#e3e3e3"/>
+          </pattern>
+          <clipPath id="canvas-clip"><rect id="clip-rect" x="0" y="0" width="1600" height="900"/></clipPath>
+        </defs>
+        <rect id="canvas-under" x="0" y="0" width="1600" height="900" fill="url(#checker)"/>
+        <g id="art-defs"></g>
+        <g id="ghost" opacity="0.16" pointer-events="none"></g>
+        <g id="art" clip-path="url(#canvas-clip)" pointer-events="none"></g>
+        <rect id="canvas-frame" x="0" y="0" width="1600" height="900" fill="none" pointer-events="none"/>
+        <g id="overlay"></g>
+      </svg>
+      <p class="hint" id="hint"></p>
+    </section>
+
+    <aside class="sidebar">
+      <header class="brand">
+        <h1>Mandrel</h1>
+        <div class="row tight">
+          <button id="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">↶</button>
+          <button id="redo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo">↷</button>
+          <button id="randomize-all" class="primary">Randomize all</button>
+        </div>
+      </header>
+
+      <details open>
+        <summary>Canvas</summary>
+        <label class="field">Size
+          <select id="canvas-preset">
+            <option value="1600x900">16:9 — 1600 × 900</option>
+            <option value="1600x800">2:1 — 1600 × 800</option>
+            <option value="1200x1200">1:1 — 1200 × 1200</option>
+            <option value="1200x1500">4:5 — 1200 × 1500</option>
+            <option value="900x1600">9:16 — 900 × 1600</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <div class="row">
+          <label class="field">W <input id="canvas-w" type="number" min="50" max="8000" step="1"></label>
+          <label class="field">H <input id="canvas-h" type="number" min="50" max="8000" step="1"></label>
+        </div>
+        <div class="row">
+          <label class="field grow">Background
+            <span class="color-pair">
+              <input id="bg-color" type="color">
+              <input id="bg-hex" type="text" maxlength="7" spellcheck="false" aria-label="Background hex">
+            </span>
+          </label>
+          <label class="check"><input id="bg-transparent" type="checkbox"> Transparent</label>
+        </div>
+      </details>
+
+      <details open>
+        <summary>Bundles</summary>
+        <ul id="bundle-list" class="bundle-list"></ul>
+        <div class="row wrap">
+          <button id="bundle-add">Add</button>
+          <button id="bundle-dup">Duplicate</button>
+          <button id="bundle-del">Delete</button>
+          <button id="bundle-up" title="Move up (draw later)">▲</button>
+          <button id="bundle-down" title="Move down (draw earlier)">▼</button>
+          <button id="bundle-random">Randomize</button>
+        </div>
+      </details>
+
+      <details open id="bundle-panel">
+        <summary>Selected bundle</summary>
+        <div id="bundle-empty" class="muted">Select a bundle on the canvas or in the list.</div>
+        <div id="bundle-controls">
+          <label class="field">Lines <output id="lines-out"></output>
+            <input id="lines" type="range" min="1" max="8" step="1">
+          </label>
+          <label class="field">Stroke width <output id="sw-out"></output>
+            <input id="sw" type="range" min="1" max="160" step="1">
+          </label>
+          <label class="field">Spacing <output id="sp-out"></output>
+            <input id="sp" type="range" min="0" max="160" step="1">
+          </label>
+          <div class="row">
+            <label class="field grow">Line ends
+              <select id="cap"><option value="butt">Square (butt)</option><option value="round">Round</option></select>
+            </label>
+            <label class="check" title="Draw a background-colored band under this bundle so it cleanly covers bundles beneath"><input id="knockout" type="checkbox"> Knockout</label>
+          </div>
+          <div class="row">
+            <label class="field grow">Palette <select id="palette"></select></label>
+            <button id="palette-apply">Apply</button>
+          </div>
+          <div class="row">
+            <button id="colors-reverse">Reverse</button>
+            <button id="colors-shuffle">Shuffle</button>
+          </div>
+          <ol id="colors" class="colors"></ol>
+        </div>
+      </details>
+
+      <details open id="point-panel">
+        <summary>Selected point</summary>
+        <div id="point-empty" class="muted">Click a selected bundle to add a turn, or click a handle to select it.</div>
+        <div id="point-controls">
+          <div class="segmented" role="radiogroup" aria-label="Turn type">
+            <button id="turn-round" role="radio">Rounded</button>
+            <button id="turn-angle" role="radio">Angled</button>
+          </div>
+          <label class="field" id="radius-field">Inner radius <output id="radius-out"></output>
+            <input id="radius" type="range" min="0" max="600" step="1">
+          </label>
+          <div class="row">
+            <label class="field">X <input id="px" type="number" step="1"></label>
+            <label class="field">Y <input id="py" type="number" step="1"></label>
+          </div>
+          <button id="point-del">Delete point</button>
+        </div>
+      </details>
+
+      <details open>
+        <summary>Export</summary>
+        <div class="row">
+          <button id="download" class="primary">Download SVG</button>
+          <button id="copy">Copy SVG code</button>
+        </div>
+      </details>
+
+      <details open>
+        <summary>Saved designs</summary>
+        <div class="row">
+          <input id="preset-name" type="text" placeholder="Name" maxlength="60" aria-label="Preset name">
+          <button id="preset-save">Save</button>
+        </div>
+        <div class="row">
+          <select id="preset-list" class="grow" aria-label="Saved designs"></select>
+        </div>
+        <div class="row">
+          <button id="preset-load">Load</button>
+          <button id="preset-rename">Rename</button>
+          <button id="preset-delete">Delete</button>
+        </div>
+        <p class="muted small">Your current design is also autosaved in this browser.</p>
+      </details>
+    </aside>
+  </main>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

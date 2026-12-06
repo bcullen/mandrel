@@ -1,0 +1,172 @@
+// Pure vector / offset-path math. No DOM access, so it can be unit tested in Node.
+//
+// A bundle is a centerline polyline. Each interior point is a corner that is either a
+// circular fillet ('round') or a sharp miter ('angle'). Every line of the bundle is an exact
+// parallel offset of that centerline: offset straight segments stay straight, and offset
+// fillets are concentric arcs, so each line is written with plain M / L / A commands.
+
+export const EPS = 1e-6;
+/** Deflection (radians) beyond which a miter would spike; such corners are bevelled. */
+export const MAX_MITER_DEFLECTION = (160 * Math.PI) / 180;
+
+export const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
+export const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+export const mul = (a, k) => ({ x: a.x * k, y: a.y * k });
+export const dot = (a, b) => a.x * b.x + a.y * b.y;
+export const cross = (a, b) => a.x * b.y - a.y * b.x;
+export const len = (a) => Math.hypot(a.x, a.y);
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const norm = (a) => {
+  const l = len(a);
+  return l < EPS ? { x: 0, y: 0 } : { x: a.x / l, y: a.y / l };
+};
+/** Normal of a unit direction. In SVG's y-down space this points to the right of travel. */
+export const normal = (u) => ({ x: -u.y, y: u.x });
+
+/** Round to 2 decimals for compact output, avoiding "-0". */
+export function fmt(n) {
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? '0' : String(r);
+}
+const pt = (p) => `${fmt(p.x)} ${fmt(p.y)}`;
+
+/** Drop consecutive points that sit on top of each other (zero-length segments). */
+export function dedupe(points) {
+  const out = [];
+  for (const p of points) {
+    if (!out.length || dist(out[out.length - 1], p) > 0.01) out.push(p);
+  }
+  return out;
+}
+
+/** Offset of the shared corner point for two offset lines meeting at a miter. */
+export function miterOffset(n1, n2, d) {
+  const denom = 1 + dot(n1, n2);
+  if (denom < EPS) return mul(n1, d);
+  return mul(add(n1, n2), d / denom);
+}
+
+/**
+ * Pre-compute the corner layout of a centerline, shared by every line in a bundle.
+ * @param {Array<{x,y,corner?:{type,radius}}>} points
+ * @param {number} maxOffset  largest |offset| of any line in the bundle
+ */
+export function bundleGeometry(points, maxOffset = 0) {
+  const pts = dedupe(points);
+  const n = pts.length;
+  const dirs = [];
+  const lens = [];
+  for (let i = 0; i < n - 1; i++) {
+    const v = sub(pts[i + 1], pts[i]);
+    dirs.push(norm(v));
+    lens.push(len(v));
+  }
+
+  const corners = new Array(n).fill(null);
+  for (let i = 1; i < n - 1; i++) {
+    const u1 = dirs[i - 1];
+    const u2 = dirs[i];
+    const c = cross(u1, u2);
+    const theta = Math.acos(Math.max(-1, Math.min(1, dot(u1, u2)))); // deflection angle
+    const s = c >= 0 ? 1 : -1; // +1: turning toward +normal (clockwise on screen)
+    const type = pts[i].corner?.type === 'angle' ? 'angle' : 'round';
+    if (theta < 1e-3) {
+      corners[i] = { kind: 'straight', theta, s };
+    } else if (type === 'angle') {
+      corners[i] = { kind: 'angle', theta, s, bevel: theta > MAX_MITER_DEFLECTION };
+    } else {
+      const innerRadius = Math.max(0, Number(pts[i].corner?.radius) || 0);
+      const R = innerRadius + maxOffset;
+      const half = Math.tan(theta / 2);
+      corners[i] = { kind: 'round', theta, s, half, wantR: R, t: R * half };
+    }
+  }
+
+  // Clamp tangent lengths so neighbouring fillets on one segment can't overlap.
+  const tOf = (i) => (corners[i] && corners[i].kind === 'round' ? corners[i].t : 0);
+  const segFactor = lens.map((L, j) => {
+    const need = tOf(j) + tOf(j + 1);
+    return need > L ? L / need : 1;
+  });
+  for (let i = 1; i < n - 1; i++) {
+    const c = corners[i];
+    if (!c || c.kind !== 'round') continue;
+    const f = Math.min(segFactor[i - 1], segFactor[i]);
+    c.t *= f;
+    c.R = c.half > EPS ? c.t / c.half : c.wantR;
+    c.clamped = f < 1;
+    c.effectiveInnerRadius = c.R - maxOffset;
+    c.T1 = sub(pts[i], mul(dirs[i - 1], c.t));
+    c.T2 = add(pts[i], mul(dirs[i], c.t));
+  }
+
+  return { pts, dirs, lens, corners, maxOffset };
+}
+
+/** Build the SVG path `d` for a line at signed offset `d` from the centerline. */
+export function offsetPathD(geom, d) {
+  const { pts, dirs, corners } = geom;
+  const n = pts.length;
+  if (n < 2) return '';
+  let out = `M${pt(add(pts[0], mul(normal(dirs[0]), d)))}`;
+
+  for (let i = 1; i < n - 1; i++) {
+    const c = corners[i];
+    const P = pts[i];
+    const n1 = normal(dirs[i - 1]);
+    const n2 = normal(dirs[i]);
+    if (c.kind === 'straight') continue;
+
+    if (c.kind === 'angle') {
+      if (c.bevel) {
+        out += `L${pt(add(P, mul(n1, d)))}L${pt(add(P, mul(n2, d)))}`;
+      } else {
+        out += `L${pt(add(P, miterOffset(n1, n2, d)))}`;
+      }
+      continue;
+    }
+
+    // Round: concentric arc around the fillet centre.
+    const r = c.R - c.s * d;
+    if (r <= 0.01) {
+      // Radius collapsed for this (inner) line: fall back to the sharp intersection.
+      if (c.theta > MAX_MITER_DEFLECTION) {
+        out += `L${pt(add(P, mul(n1, d)))}L${pt(add(P, mul(n2, d)))}`;
+      } else {
+        out += `L${pt(add(P, miterOffset(n1, n2, d)))}`;
+      }
+      continue;
+    }
+    const a = add(c.T1, mul(n1, d));
+    const b = add(c.T2, mul(n2, d));
+    const sweep = c.s > 0 ? 1 : 0;
+    out += `L${pt(a)}A${fmt(r)} ${fmt(r)} 0 0 ${sweep} ${pt(b)}`;
+  }
+
+  out += `L${pt(add(pts[n - 1], mul(normal(dirs[n - 2]), d)))}`;
+  return out;
+}
+
+/** Convenience: path `d` for one offset of a raw point list. */
+export function buildOffsetPath(points, offset, maxOffset = Math.abs(offset)) {
+  return offsetPathD(bundleGeometry(points, maxOffset), offset);
+}
+
+/** Closest point on segment ab to p. */
+export function projectToSegment(p, a, b) {
+  const ab = sub(b, a);
+  const L2 = dot(ab, ab);
+  const t = L2 < EPS ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), ab) / L2));
+  const point = add(a, mul(ab, t));
+  return { t, point, dist: dist(p, point) };
+}
+
+/** Nearest point on a polyline: { index (segment start), t, point, dist }. */
+export function nearestPointOnPolyline(points, p) {
+  let best = null;
+  for (let i = 0; i < points.length - 1; i++) {
+    const r = projectToSegment(p, points[i], points[i + 1]);
+    if (!best || r.dist < best.dist) best = { index: i, ...r };
+  }
+  return best;
+}

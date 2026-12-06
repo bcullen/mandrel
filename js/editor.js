@@ -1,0 +1,243 @@
+// Stage rendering and pointer interaction: select bundles, add/drag/delete turn points.
+import * as store from './state.js';
+import { renderArt, geometryFor, bundleWidth } from './render.js';
+import { offsetPathD, nearestPointOnPolyline, fmt } from './geometry.js';
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+const GRID = 20;
+const DRAG_THRESHOLD_PX = 3;
+
+let stage, artDefs, ghost, art, overlay, hint;
+let drag = null;
+let dragSeq = 0;
+
+const $ = (id) => document.getElementById(id);
+
+function unitsPerPixel() {
+  const m = stage.getScreenCTM();
+  return m && m.a ? 1 / m.a : 1;
+}
+
+function toSVG(e) {
+  const p = stage.createSVGPoint();
+  p.x = e.clientX;
+  p.y = e.clientY;
+  const m = stage.getScreenCTM();
+  const r = m ? p.matrixTransform(m.inverse()) : p;
+  return { x: r.x, y: r.y };
+}
+
+export function renderStage() {
+  const design = store.getDesign();
+  if (!design) return;
+  const { width: W, height: H, background } = design.canvas;
+  const pad = Math.round(Math.max(W, H) * 0.12);
+  stage.setAttribute('viewBox', `${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}`);
+  for (const id of ['clip-rect', 'canvas-under', 'canvas-frame']) {
+    $(id).setAttribute('width', W);
+    $(id).setAttribute('height', H);
+  }
+  $('canvas-under').setAttribute('display', background === 'transparent' ? 'inline' : 'none');
+
+  const { defs, body } = renderArt(design, { idPrefix: 'stage' });
+  artDefs.innerHTML = defs;
+  ghost.innerHTML = body;
+  art.innerHTML = body;
+  renderOverlay();
+}
+
+function renderOverlay() {
+  const design = store.getDesign();
+  if (!design) return;
+  const ui = store.getUI();
+  const upp = unitsPerPixel();
+  let html = '';
+
+  for (const b of design.bundles) {
+    const d = offsetPathD(geometryFor(b), 0);
+    const selected = b.id === ui.bundleId;
+    const w = bundleWidth(b) + Math.max(b.spacing, 10 * upp);
+    html += `<path class="hit${selected ? ' selected' : ''}" data-hit="${b.id}" d="${d}" stroke-width="${fmt(w)}"/>`;
+  }
+
+  const b = store.selectedBundle();
+  if (b) {
+    const line = b.points.map((p) => `${fmt(p.x)},${fmt(p.y)}`).join(' ');
+    html += `<polyline class="spine" points="${line}" stroke-width="${fmt(1.5 * upp)}" stroke-dasharray="${fmt(6 * upp)} ${fmt(4 * upp)}"/>`;
+    const r = 7 * upp;
+    b.points.forEach((p, i) => {
+      const end = i === 0 || i === b.points.length - 1;
+      const cls = `handle${end ? ' end' : ''}${i === ui.pointIndex ? ' active' : ''}${p.corner?.type === 'angle' ? ' angle' : ''}`;
+      const sw = fmt(2 * upp);
+      if (p.corner?.type === 'angle' && !end) {
+        const s = r * 1.15;
+        html += `<rect class="${cls}" data-index="${i}" x="${fmt(p.x - s)}" y="${fmt(p.y - s)}" width="${fmt(2 * s)}" height="${fmt(2 * s)}" transform="rotate(45 ${fmt(p.x)} ${fmt(p.y)})" stroke-width="${sw}"/>`;
+      } else {
+        html += `<circle class="${cls}" data-index="${i}" cx="${fmt(p.x)}" cy="${fmt(p.y)}" r="${fmt(end ? r * 0.85 : r)}" stroke-width="${sw}"/>`;
+      }
+    });
+  }
+  overlay.innerHTML = html;
+
+  hint.textContent = !b
+    ? 'Click a bundle to select it.'
+    : ui.pointIndex == null
+      ? 'Click the bundle to add a turn (drag to bend it). Drag handles to move. Shift: snap 45°. Alt: snap to grid.'
+      : 'Drag to move · Shift snaps 45° · Alt snaps to grid · Arrows nudge · Delete removes · Esc deselects';
+}
+
+function defaultRadius(b, index) {
+  const neighbour = b.points[index - 1] || b.points[index + 1];
+  const r = neighbour?.corner?.radius;
+  return Number.isFinite(r) ? r : Math.round(b.strokeWidth * 1.5);
+}
+
+function onPointerDown(e) {
+  if (e.button !== 0) return;
+  const p = toSVG(e);
+  const handle = e.target.closest('[data-index]');
+  const hit = e.target.closest('[data-hit]');
+  const ui = store.getUI();
+
+  if (handle) {
+    const index = Number(handle.dataset.index);
+    store.setUI({ pointIndex: index });
+    startDrag(e, index, false);
+  } else if (hit) {
+    const id = hit.dataset.hit;
+    if (id === ui.bundleId) {
+      const b = store.selectedBundle();
+      const near = nearestPointOnPolyline(b.points, p);
+      const index = near.index + 1;
+      store.update((d) => {
+        const bb = d.bundles.find((x) => x.id === id);
+        bb.points.splice(index, 0, {
+          x: Math.round(near.point.x),
+          y: Math.round(near.point.y),
+          corner: { type: 'round', radius: defaultRadius(bb, index) },
+        });
+      });
+      store.setUI({ pointIndex: index });
+      startDrag(e, index, true);
+    } else {
+      store.setUI({ bundleId: id, pointIndex: null });
+    }
+  } else if (ui.pointIndex != null) {
+    store.setUI({ pointIndex: null });
+  } else {
+    store.setUI({ bundleId: null, pointIndex: null });
+  }
+}
+
+function startDrag(e, index, historyDone) {
+  e.preventDefault();
+  stage.setPointerCapture(e.pointerId);
+  drag = { index, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false, historyDone, key: `drag-${++dragSeq}` };
+}
+
+function snap(b, index, p, e) {
+  let q = { ...p };
+  if (e.shiftKey) {
+    const ref = b.points[index - 1] || b.points[index + 1];
+    if (ref) {
+      const dx = q.x - ref.x;
+      const dy = q.y - ref.y;
+      const L = Math.hypot(dx, dy);
+      const step = Math.PI / 4;
+      const a = Math.round(Math.atan2(dy, dx) / step) * step;
+      q = { x: ref.x + L * Math.cos(a), y: ref.y + L * Math.sin(a) };
+    }
+  }
+  if (e.altKey) q = { x: Math.round(q.x / GRID) * GRID, y: Math.round(q.y / GRID) * GRID };
+  return { x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10 };
+}
+
+function onPointerMove(e) {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD_PX) return;
+  const b = store.selectedBundle();
+  if (!b) return;
+  const q = snap(b, drag.index, toSVG(e), e);
+  const first = !drag.moved;
+  drag.moved = true;
+  store.update(
+    (d) => {
+      const pt = d.bundles.find((x) => x.id === b.id).points[drag.index];
+      pt.x = q.x;
+      pt.y = q.y;
+    },
+    { history: first && !drag.historyDone, key: drag.key },
+  );
+}
+
+function onPointerUp(e) {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  if (stage.hasPointerCapture(e.pointerId)) stage.releasePointerCapture(e.pointerId);
+  drag = null;
+}
+
+export function deleteSelectedPoint() {
+  const b = store.selectedBundle();
+  const { pointIndex } = store.getUI();
+  if (!b || pointIndex == null) return false;
+  if (pointIndex === 0 || pointIndex === b.points.length - 1 || b.points.length <= 2) return false;
+  store.update((d) => d.bundles.find((x) => x.id === b.id).points.splice(pointIndex, 1));
+  store.setUI({ pointIndex: null });
+  return true;
+}
+
+function onKeyDown(e) {
+  const t = e.target;
+  const typing = t instanceof HTMLElement && (t.matches('input, select, textarea') || t.isContentEditable);
+  const mod = e.metaKey || e.ctrlKey;
+
+  if (mod && !typing && (e.key === 'z' || e.key === 'Z')) {
+    e.preventDefault();
+    e.shiftKey ? store.redo() : store.undo();
+    return;
+  }
+  if (mod && !typing && (e.key === 'y' || e.key === 'Y')) {
+    e.preventDefault();
+    store.redo();
+    return;
+  }
+  if (typing || mod) return;
+
+  const ui = store.getUI();
+  const b = store.selectedBundle();
+  if (e.key === 'Escape') {
+    store.setUI(ui.pointIndex != null ? { pointIndex: null } : { bundleId: null });
+  } else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.pointIndex != null) {
+    e.preventDefault();
+    deleteSelectedPoint();
+  } else if (b && ui.pointIndex != null && e.key.startsWith('Arrow')) {
+    e.preventDefault();
+    const step = e.shiftKey ? 10 : 1;
+    const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+    const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+    store.update(
+      (d) => {
+        const pt = d.bundles.find((x) => x.id === b.id).points[ui.pointIndex];
+        pt.x += dx;
+        pt.y += dy;
+      },
+      { key: `nudge-${b.id}-${ui.pointIndex}` },
+    );
+  }
+}
+
+export function initEditor() {
+  stage = $('stage');
+  artDefs = $('art-defs');
+  ghost = $('ghost');
+  art = $('art');
+  overlay = $('overlay');
+  hint = $('hint');
+  stage.addEventListener('pointerdown', onPointerDown);
+  stage.addEventListener('pointermove', onPointerMove);
+  stage.addEventListener('pointerup', onPointerUp);
+  stage.addEventListener('pointercancel', onPointerUp);
+  document.addEventListener('keydown', onKeyDown);
+  new ResizeObserver(() => renderOverlay()).observe(stage);
+  store.subscribe(({ designChanged }) => (designChanged ? renderStage() : renderOverlay()));
+}

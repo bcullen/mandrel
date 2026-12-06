@@ -1,0 +1,337 @@
+// Sidebar: binds every control to the store and re-syncs the controls when the store changes.
+import * as store from './state.js';
+import { PALETTES, paletteByName, paletteColors } from './palettes.js';
+import { randomBundle, randomDesign, uid } from './random.js';
+import { geometryFor } from './render.js';
+import { deleteSelectedPoint } from './editor.js';
+import { downloadSVG, copySVG, toast } from './export.js';
+import * as storage from './storage.js';
+
+const $ = (id) => document.getElementById(id);
+const HEX = /^#[0-9a-f]{6}$/i;
+const focused = (el) => document.activeElement === el;
+
+function setVal(el, v) {
+  if (!focused(el) && el.value !== String(v)) el.value = v;
+}
+
+/** Mutate the selected bundle. */
+function editBundle(fn, key) {
+  const b = store.selectedBundle();
+  if (!b) return;
+  store.update((d) => fn(d.bundles.find((x) => x.id === b.id), d), { key });
+}
+
+function editPoint(fn, key) {
+  const { pointIndex } = store.getUI();
+  if (pointIndex == null) return;
+  editBundle((b) => fn(b.points[pointIndex], b), key);
+}
+
+function resizeCanvas(w, h) {
+  w = Math.round(Math.min(8000, Math.max(50, Number(w) || 0)));
+  h = Math.round(Math.min(8000, Math.max(50, Number(h) || 0)));
+  store.update((d) => {
+    const sx = w / d.canvas.width;
+    const sy = h / d.canvas.height;
+    for (const b of d.bundles) for (const p of b.points) { p.x *= sx; p.y *= sy; }
+    d.canvas.width = w;
+    d.canvas.height = h;
+  }, { key: 'canvas-size' });
+}
+
+let lastColorsSig = '';
+
+function renderColors(b) {
+  const list = $('colors');
+  const sig = `${b.id}:${b.lineCount}`;
+  if (sig !== lastColorsSig) {
+    lastColorsSig = sig;
+    list.innerHTML = '';
+    b.colors.forEach((_, i) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="idx">${i + 1}</span><input type="color" data-i="${i}" aria-label="Line ${i + 1} color"><input type="text" data-hex="${i}" maxlength="7" spellcheck="false" aria-label="Line ${i + 1} hex">`;
+      list.appendChild(li);
+    });
+  }
+  b.colors.forEach((c, i) => {
+    setVal(list.querySelector(`[data-i="${i}"]`), c);
+    setVal(list.querySelector(`[data-hex="${i}"]`), c);
+  });
+}
+
+function renderBundleList(design, ui) {
+  const list = $('bundle-list');
+  list.innerHTML = '';
+  // Top of list = topmost (drawn last).
+  [...design.bundles].reverse().forEach((b) => {
+    const idx = design.bundles.indexOf(b);
+    const li = document.createElement('li');
+    li.className = b.id === ui.bundleId ? 'selected' : '';
+    li.dataset.id = b.id;
+    li.tabIndex = 0;
+    li.innerHTML = `<span class="swatches">${b.colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span><span>Bundle ${idx + 1}</span><span class="muted small">${b.lineCount} lines</span>`;
+    list.appendChild(li);
+  });
+}
+
+function renderPresets() {
+  const sel = $('preset-list');
+  const current = sel.value;
+  const names = storage.presetNames();
+  sel.innerHTML = names.length
+    ? names.map((n) => `<option></option>`).join('')
+    : '<option value="" disabled selected>No saved designs yet</option>';
+  if (names.length) {
+    [...sel.options].forEach((o, i) => { o.value = names[i]; o.textContent = names[i]; });
+    if (names.includes(current)) sel.value = current;
+  }
+}
+
+function sync() {
+  const design = store.getDesign();
+  const ui = store.getUI();
+  if (!design) return;
+  const { width, height, background } = design.canvas;
+
+  $('undo').disabled = !store.canUndo();
+  $('redo').disabled = !store.canRedo();
+
+  setVal($('canvas-w'), width);
+  setVal($('canvas-h'), height);
+  const presetVal = `${width}x${height}`;
+  const sizeSel = $('canvas-preset');
+  if (!focused(sizeSel)) sizeSel.value = [...sizeSel.options].some((o) => o.value === presetVal) ? presetVal : 'custom';
+  const transparent = background === 'transparent';
+  $('bg-transparent').checked = transparent;
+  $('bg-color').disabled = transparent;
+  $('bg-hex').disabled = transparent;
+  if (!transparent) {
+    setVal($('bg-color'), background);
+    setVal($('bg-hex'), background);
+  }
+
+  renderBundleList(design, ui);
+  const b = store.selectedBundle();
+  for (const id of ['bundle-dup', 'bundle-del', 'bundle-up', 'bundle-down', 'bundle-random']) $(id).disabled = !b;
+  $('bundle-empty').hidden = !!b;
+  $('bundle-controls').hidden = !b;
+
+  const point = b && ui.pointIndex != null ? b.points[ui.pointIndex] : null;
+  $('point-empty').hidden = !!point;
+  $('point-controls').hidden = !point;
+
+  if (b) {
+    setVal($('lines'), b.lineCount);
+    $('lines-out').textContent = b.lineCount;
+    setVal($('sw'), Math.min(b.strokeWidth, 160));
+    $('sw-out').textContent = b.strokeWidth;
+    setVal($('sp'), Math.min(b.spacing, 160));
+    $('sp-out').textContent = b.spacing;
+    setVal($('cap'), b.cap);
+    $('knockout').checked = b.knockout;
+    renderColors(b);
+  }
+
+  if (point) {
+    const end = ui.pointIndex === 0 || ui.pointIndex === b.points.length - 1;
+    const angle = point.corner.type === 'angle';
+    $('turn-round').setAttribute('aria-checked', String(!angle));
+    $('turn-angle').setAttribute('aria-checked', String(angle));
+    $('turn-round').disabled = end;
+    $('turn-angle').disabled = end;
+    $('radius-field').hidden = angle || end;
+    setVal($('radius'), Math.min(point.corner.radius, 600));
+    let label = `${Math.round(point.corner.radius)}`;
+    if (!angle && !end) {
+      const c = geometryFor(b).corners[ui.pointIndex];
+      if (c && c.kind === 'round' && c.clamped) label += ` (fits: ${Math.max(0, Math.round(c.effectiveInnerRadius))})`;
+    }
+    $('radius-out').textContent = label;
+    setVal($('px'), Math.round(point.x * 10) / 10);
+    setVal($('py'), Math.round(point.y * 10) / 10);
+    $('point-del').disabled = end || b.points.length <= 2;
+    $('point-del').title = end ? 'Endpoints can’t be deleted' : '';
+  }
+}
+
+function bindColorPair(colorEl, hexEl, apply, key) {
+  colorEl.addEventListener('input', () => apply(colorEl.value, key));
+  hexEl.addEventListener('input', () => {
+    let v = hexEl.value.trim();
+    if (!v.startsWith('#')) v = '#' + v;
+    if (HEX.test(v)) apply(v.toLowerCase(), key);
+  });
+  hexEl.addEventListener('blur', () => sync());
+}
+
+export function initControls() {
+  // Undo / redo / randomize all
+  $('undo').addEventListener('click', () => store.undo());
+  $('redo').addEventListener('click', () => store.redo());
+  $('randomize-all').addEventListener('click', () => {
+    const { width, height } = store.getDesign().canvas;
+    store.replace(randomDesign(width, height));
+  });
+
+  // Canvas
+  $('canvas-preset').addEventListener('change', (e) => {
+    if (e.target.value === 'custom') return;
+    const [w, h] = e.target.value.split('x').map(Number);
+    resizeCanvas(w, h);
+  });
+  $('canvas-w').addEventListener('change', (e) => resizeCanvas(e.target.value, store.getDesign().canvas.height));
+  $('canvas-h').addEventListener('change', (e) => resizeCanvas(store.getDesign().canvas.width, e.target.value));
+  let lastSolidBg = '#f6ecd9';
+  bindColorPair($('bg-color'), $('bg-hex'), (v, key) => store.update((d) => { d.canvas.background = v; }, { key }), 'bg');
+  $('bg-transparent').addEventListener('change', (e) => {
+    store.update((d) => {
+      if (e.target.checked) {
+        if (d.canvas.background !== 'transparent') lastSolidBg = d.canvas.background;
+        d.canvas.background = 'transparent';
+      } else {
+        d.canvas.background = lastSolidBg;
+      }
+    });
+  });
+
+  // Bundles
+  const selectFromList = (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (li) store.setUI({ bundleId: li.dataset.id, pointIndex: null });
+  };
+  $('bundle-list').addEventListener('click', selectFromList);
+  $('bundle-list').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectFromList(e); } });
+
+  $('bundle-add').addEventListener('click', () => {
+    const d = store.getDesign();
+    const nb = randomBundle(d.canvas.width, d.canvas.height, undefined, { knockout: true });
+    store.update((dd) => dd.bundles.push(nb));
+    store.setUI({ bundleId: nb.id, pointIndex: null });
+  });
+  $('bundle-dup').addEventListener('click', () => {
+    const b = store.selectedBundle();
+    if (!b) return;
+    const copy = structuredClone(b);
+    copy.id = uid();
+    const off = Math.round(b.strokeWidth * 3);
+    copy.points.forEach((p) => { p.x += off; p.y += off; });
+    store.update((d) => d.bundles.splice(d.bundles.findIndex((x) => x.id === b.id) + 1, 0, copy));
+    store.setUI({ bundleId: copy.id, pointIndex: null });
+  });
+  $('bundle-del').addEventListener('click', () => {
+    const b = store.selectedBundle();
+    if (!b) return;
+    if (store.getDesign().bundles.length <= 1) {
+      toast('A design needs at least one bundle', 'error');
+      return;
+    }
+    store.update((d) => { d.bundles = d.bundles.filter((x) => x.id !== b.id); });
+  });
+  const move = (delta) => {
+    const b = store.selectedBundle();
+    if (!b) return;
+    store.update((d) => {
+      const i = d.bundles.findIndex((x) => x.id === b.id);
+      const j = i + delta;
+      if (j < 0 || j >= d.bundles.length) return;
+      [d.bundles[i], d.bundles[j]] = [d.bundles[j], d.bundles[i]];
+    });
+  };
+  $('bundle-up').addEventListener('click', () => move(1));
+  $('bundle-down').addEventListener('click', () => move(-1));
+  $('bundle-random').addEventListener('click', () => {
+    const d = store.getDesign();
+    editBundle((b) => {
+      const nb = randomBundle(d.canvas.width, d.canvas.height, undefined, { knockout: b.knockout });
+      Object.assign(b, { ...nb, id: b.id });
+    });
+  });
+
+  // Selected bundle
+  $('lines').addEventListener('input', (e) => editBundle((b) => {
+    const n = Number(e.target.value);
+    const base = b.colors.slice();
+    b.colors = Array.from({ length: n }, (_, i) => base[i] ?? base[i % base.length]);
+    b.lineCount = n;
+  }, 'lines'));
+  $('sw').addEventListener('input', (e) => editBundle((b) => { b.strokeWidth = Number(e.target.value); }, 'sw'));
+  $('sp').addEventListener('input', (e) => editBundle((b) => { b.spacing = Number(e.target.value); }, 'sp'));
+  $('cap').addEventListener('change', (e) => editBundle((b) => { b.cap = e.target.value; }));
+  $('knockout').addEventListener('change', (e) => editBundle((b) => { b.knockout = e.target.checked; }));
+
+  $('palette').innerHTML = PALETTES.map((p) => `<option>${p.name}</option>`).join('');
+  $('palette-apply').addEventListener('click', () => editBundle((b, d) => {
+    const pal = paletteByName($('palette').value);
+    b.colors = paletteColors(pal, b.lineCount);
+    if (d.canvas.background !== 'transparent' && d.bundles.length === 1) d.canvas.background = pal.bg;
+  }));
+  $('colors-reverse').addEventListener('click', () => editBundle((b) => b.colors.reverse()));
+  $('colors-shuffle').addEventListener('click', () => editBundle((b) => {
+    for (let i = b.colors.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [b.colors[i], b.colors[j]] = [b.colors[j], b.colors[i]];
+    }
+  }));
+  const colors = $('colors');
+  const setColor = (i, v) => editBundle((b) => { b.colors[i] = v; }, `color-${i}`);
+  colors.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.dataset.i != null) setColor(Number(t.dataset.i), t.value);
+    if (t.dataset.hex != null) {
+      let v = t.value.trim();
+      if (!v.startsWith('#')) v = '#' + v;
+      if (HEX.test(v)) setColor(Number(t.dataset.hex), v.toLowerCase());
+    }
+  });
+  colors.addEventListener('focusout', () => sync());
+
+  // Selected point
+  $('turn-round').addEventListener('click', () => editPoint((p) => { p.corner.type = 'round'; }));
+  $('turn-angle').addEventListener('click', () => editPoint((p) => { p.corner.type = 'angle'; }));
+  $('radius').addEventListener('input', (e) => editPoint((p) => { p.corner.radius = Number(e.target.value); }, 'radius'));
+  $('px').addEventListener('change', (e) => editPoint((p) => { p.x = Number(e.target.value) || 0; }));
+  $('py').addEventListener('change', (e) => editPoint((p) => { p.y = Number(e.target.value) || 0; }));
+  $('point-del').addEventListener('click', () => deleteSelectedPoint());
+
+  // Export
+  $('download').addEventListener('click', () => downloadSVG(store.getDesign()));
+  $('copy').addEventListener('click', () => copySVG(store.getDesign()));
+
+  // Presets
+  $('preset-save').addEventListener('click', () => {
+    const name = $('preset-name').value.trim();
+    if (!name) { toast('Enter a name first', 'error'); return; }
+    if (storage.presetNames().includes(name) && !confirm(`Overwrite saved design “${name}”?`)) return;
+    if (storage.savePreset(name, store.getDesign())) {
+      toast(`Saved “${name}”`);
+      renderPresets();
+      $('preset-list').value = name;
+    }
+  });
+  $('preset-load').addEventListener('click', () => {
+    const name = $('preset-list').value;
+    const d = name && storage.loadPreset(name);
+    if (!d) return;
+    store.replace(d);
+    $('preset-name').value = name;
+    toast(`Loaded “${name}”`);
+  });
+  $('preset-rename').addEventListener('click', () => {
+    const from = $('preset-list').value;
+    if (!from) return;
+    const to = prompt('Rename saved design', from)?.trim();
+    if (!to || to === from) return;
+    if (storage.presetNames().includes(to) && !confirm(`Overwrite saved design “${to}”?`)) return;
+    if (storage.renamePreset(from, to)) { renderPresets(); $('preset-list').value = to; }
+  });
+  $('preset-delete').addEventListener('click', () => {
+    const name = $('preset-list').value;
+    if (!name || !confirm(`Delete saved design “${name}”?`)) return;
+    if (storage.deletePreset(name)) { renderPresets(); toast(`Deleted “${name}”`); }
+  });
+
+  renderPresets();
+  store.subscribe(sync);
+  sync();
+}

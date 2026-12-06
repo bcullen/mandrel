@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bundleGeometry, offsetPathD, buildOffsetPath, nearestPointOnPolyline, miterOffset, normal,
+} from '../js/geometry.js';
+import { sanitizeDesign } from '../js/state.js';
+import { renderSVG, bundleOffsets } from '../js/render.js';
+import { randomDesign } from '../js/random.js';
+
+const round = (p) => ({ type: 'round', radius: p });
+const angle = { type: 'angle', radius: 0 };
+
+/** Parse an M/L/A path into commands with numeric args. */
+function parse(d) {
+  return [...d.matchAll(/([MLA])([^MLA]*)/g)].map(([, cmd, args]) => ({
+    cmd, n: args.trim().split(/[\s,]+/).map(Number),
+  }));
+}
+
+test('straight segment offsets are parallel at the right distance', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
+  assert.equal(buildOffsetPath(pts, 10), 'M0 10L100 10');
+  assert.equal(buildOffsetPath(pts, -10), 'M0 -10L100 -10');
+});
+
+test('normal points right of travel in y-down space', () => {
+  assert.deepEqual(normal({ x: 1, y: 0 }), { x: -0, y: 1 });
+});
+
+test('90° clockwise turn: concentric arcs, inner gets smaller radius, sweep=1', () => {
+  // right, then down (clockwise on screen)
+  const pts = [{ x: 0, y: 0 }, { x: 200, y: 0, corner: round(20) }, { x: 200, y: 200 }];
+  const geom = bundleGeometry(pts, 10);
+  const c = geom.corners[1];
+  assert.equal(c.kind, 'round');
+  assert.equal(c.s, 1);
+  assert.ok(Math.abs(c.R - 30) < 1e-9);
+  const inner = parse(offsetPathD(geom, 10)); // +normal is the inside of a clockwise turn
+  const outer = parse(offsetPathD(geom, -10));
+  const arcIn = inner.find((x) => x.cmd === 'A');
+  const arcOut = outer.find((x) => x.cmd === 'A');
+  assert.equal(arcIn.n[0], 20);
+  assert.equal(arcOut.n[0], 40);
+  assert.equal(arcIn.n[4], 1);
+  // inner arc ends on the offset of the second segment (x = 200 - 10)
+  assert.equal(arcIn.n[5], 190);
+});
+
+test('90° counter-clockwise turn uses sweep=0 and mirrored radii', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 200, y: 0, corner: round(20) }, { x: 200, y: -200 }];
+  const geom = bundleGeometry(pts, 10);
+  assert.equal(geom.corners[1].s, -1);
+  const arc = parse(offsetPathD(geom, -10)).find((x) => x.cmd === 'A');
+  assert.equal(arc.n[0], 20); // -normal is now the inside
+  assert.equal(arc.n[4], 0);
+});
+
+test('inner radius >= 0 keeps every line radius non-negative', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 500, y: 0, corner: round(0) }, { x: 500, y: 500 }];
+  const max = 50;
+  const geom = bundleGeometry(pts, max);
+  for (const d of [-50, -25, 0, 25, 50]) {
+    const arcs = parse(offsetPathD(geom, d)).filter((x) => x.cmd === 'A');
+    for (const a of arcs) assert.ok(a.n[0] > 0);
+  }
+  // Innermost line has zero radius, so it becomes a sharp corner with no arc.
+  assert.equal(parse(offsetPathD(geom, 50)).filter((x) => x.cmd === 'A').length, 0);
+});
+
+test('fillets are clamped on short segments', () => {
+  const pts = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0, corner: round(200) },
+    { x: 100, y: 60, corner: round(200) },
+    { x: 0, y: 60 },
+  ];
+  const geom = bundleGeometry(pts, 0);
+  const [c1, c2] = [geom.corners[1], geom.corners[2]];
+  assert.ok(c1.clamped && c2.clamped);
+  assert.ok(c1.t + c2.t <= 60 + 1e-9);
+  assert.ok(c1.R < 200);
+});
+
+test('45° angled turn: miter point is the intersection of the offset lines', () => {
+  const s = Math.SQRT1_2;
+  const pts = [{ x: 0, y: 0 }, { x: 100, y: 0, corner: angle }, { x: 100 + 100 * s, y: 100 * s }];
+  const d = 10;
+  const cmds = parse(buildOffsetPath(pts, d, 10));
+  const miter = cmds[1].n;
+  // On offset of seg 1: y = d
+  assert.ok(Math.abs(miter[1] - d) < 0.01);
+  // On offset of seg 2: distance from the line through (100,0) with dir (s,s) equals d
+  const v = { x: miter[0] - 100, y: miter[1] };
+  const distToLine = Math.abs(v.x * s - v.y * s);
+  assert.ok(Math.abs(distToLine - d) < 0.02);
+});
+
+test('90° miter offset', () => {
+  const m = miterOffset({ x: 0, y: 1 }, { x: -1, y: 0 }, 10);
+  assert.deepEqual(m, { x: -10, y: 10 });
+});
+
+test('nearestPointOnPolyline', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }];
+  const r = nearestPointOnPolyline(pts, { x: 110, y: 60 });
+  assert.equal(r.index, 1);
+  assert.deepEqual(r.point, { x: 100, y: 60 });
+  assert.equal(r.dist, 10);
+});
+
+test('bundle offsets are symmetric and evenly spaced', () => {
+  assert.deepEqual(bundleOffsets({ lineCount: 3, strokeWidth: 10, spacing: 4 }), [-14, 0, 14]);
+});
+
+test('random designs sanitize cleanly and render valid-looking SVG', () => {
+  for (let i = 0; i < 50; i++) {
+    const d = sanitizeDesign(randomDesign(1600, 900));
+    assert.ok(d.bundles.length >= 1);
+    for (const b of d.bundles) {
+      assert.ok(b.lineCount >= 3 && b.lineCount <= 6);
+      assert.equal(b.colors.length, b.lineCount);
+      assert.ok(b.points.length >= 3);
+    }
+    const svg = renderSVG(d);
+    assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    assert.doesNotMatch(svg, /NaN|Infinity/);
+  }
+});
+
+test('transparent background with knockout uses masks', () => {
+  const d = sanitizeDesign(randomDesign(800, 600));
+  d.canvas.background = 'transparent';
+  d.bundles.push({ ...structuredClone(d.bundles[0]), id: 'top', knockout: true });
+  const svg = renderSVG(d);
+  assert.match(svg, /<mask /);
+  assert.doesNotMatch(svg, /<rect width="800"/);
+});
+
+test('sanitizeDesign rejects junk', () => {
+  const d = sanitizeDesign({ canvas: { width: 'x', background: 'red;' }, bundles: [{ points: [{ x: 1 }] }] });
+  assert.equal(d.canvas.width, 1600);
+  assert.equal(d.canvas.background, '#f6ecd9');
+  assert.equal(d.bundles.length, 0);
+});
