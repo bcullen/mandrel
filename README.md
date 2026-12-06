@@ -1,12 +1,12 @@
 # Mandrel
 
-Customizable bendy line SVG generator. 
+Customizable bendy retro line SVG generator. 
 
 ## Features
 
 - Starts from a random design (3–6 lines per bundle, curated retro palettes).
 - Canvas size presets, background color or a transparent background.
-- Multiple bundles per design, which you can add, duplicate, delete and reorder. **Knockout** draws a background-colored band under a bundle so it cleanly covers the bundles it crosses. If a knockout bundle crosses itself, the later stretch covers the earlier one the same way. With a transparent background it uses masks instead.
+- Multiple bundles per design, which you can add, duplicate, delete and reorder. **Knockout** draws a background-colored band under a bundle so it cleanly covers the bundles it crosses; with a transparent background it uses a mask instead.
 - For each bundle: line count, stroke width, spacing, line ends, and per-line colors (with palette, reverse and shuffle). **Save as palette** stores the bundle's colors (and the background) as a named palette in the browser; saved palettes appear under *Saved* in the palette list and can be deleted from there.
 - Path editing:
   - Click a bundle to select it.
