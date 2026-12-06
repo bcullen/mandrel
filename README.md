@@ -2,6 +2,8 @@
 
 Customizable bendy retro line SVG generator. 
 
+https://bcullen.github.io/mandrel/
+
 ## Features
 
 - Starts from a random design (3–6 lines per bundle, curated retro palettes).
