@@ -82,7 +82,7 @@ function renderOverlay() {
   hint.textContent = !b
     ? 'Click a bundle to select it.'
     : ui.pointIndex == null
-      ? 'Click the bundle to add a turn (drag to bend it). Drag handles to move. Shift: snap 45°. Alt: snap to grid.'
+      ? 'Click the bundle to add a turn (drag to bend it). Drag handles to move. Arrows nudge the bundle. Shift: snap 45°. Alt: snap to grid.'
       : 'Drag to move · Shift snaps 45° · Alt snaps to grid · Arrows nudge · Delete removes · Esc deselects';
 }
 
@@ -210,18 +210,22 @@ function onKeyDown(e) {
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.pointIndex != null) {
     e.preventDefault();
     deleteSelectedPoint();
-  } else if (b && ui.pointIndex != null && e.key.startsWith('Arrow')) {
+  } else if (b && e.key.startsWith('Arrow')) {
+    // Nudge the selected point, or the whole bundle when no point is selected.
     e.preventDefault();
     const step = e.shiftKey ? 10 : 1;
     const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
     const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+    const single = ui.pointIndex != null;
     store.update(
       (d) => {
-        const pt = d.bundles.find((x) => x.id === b.id).points[ui.pointIndex];
-        pt.x += dx;
-        pt.y += dy;
+        const pts = d.bundles.find((x) => x.id === b.id).points;
+        for (const pt of single ? [pts[ui.pointIndex]] : pts) {
+          pt.x += dx;
+          pt.y += dy;
+        }
       },
-      { key: `nudge-${b.id}-${ui.pointIndex}` },
+      { key: single ? `nudge-${b.id}-${ui.pointIndex}` : `nudge-${b.id}` },
     );
   }
 }

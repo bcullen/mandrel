@@ -28,6 +28,22 @@ function editPoint(fn, key) {
   editBundle((b) => fn(b.points[pointIndex], b), key);
 }
 
+/** Top-left of the bundle's centerline points; the bundle's X/Y position. */
+const bundleOrigin = (b) => ({
+  x: Math.min(...b.points.map((p) => p.x)),
+  y: Math.min(...b.points.map((p) => p.y)),
+});
+
+/** Translate the selected bundle so its origin lands on (x, y); null keeps that axis. */
+function moveBundleTo(x, y) {
+  editBundle((b) => {
+    const o = bundleOrigin(b);
+    const dx = x == null ? 0 : x - o.x;
+    const dy = y == null ? 0 : y - o.y;
+    for (const p of b.points) { p.x += dx; p.y += dy; }
+  });
+}
+
 function resizeCanvas(w, h) {
   w = Math.round(Math.min(8000, Math.max(50, Number(w) || 0)));
   h = Math.round(Math.min(8000, Math.max(50, Number(h) || 0)));
@@ -122,6 +138,9 @@ function sync() {
   $('point-controls').hidden = !point;
 
   if (b) {
+    const o = bundleOrigin(b);
+    setVal($('bx'), Math.round(o.x * 10) / 10);
+    setVal($('by'), Math.round(o.y * 10) / 10);
     setVal($('lines'), b.lineCount);
     $('lines-out').textContent = b.lineCount;
     setVal($('sw'), Math.min(b.strokeWidth, 160));
@@ -249,6 +268,9 @@ export function initControls() {
   });
 
   // Selected bundle
+  const numOrNull = (v) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  $('bx').addEventListener('change', (e) => { const v = numOrNull(e.target.value); if (v != null) moveBundleTo(v, null); else sync(); });
+  $('by').addEventListener('change', (e) => { const v = numOrNull(e.target.value); if (v != null) moveBundleTo(null, v); else sync(); });
   $('lines').addEventListener('input', (e) => editBundle((b) => {
     const n = Number(e.target.value);
     const base = b.colors.slice();

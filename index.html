@@ -83,6 +83,10 @@
         <summary>Selected bundle</summary>
         <div id="bundle-empty" class="muted">Select a bundle on the canvas or in the list.</div>
         <div id="bundle-controls">
+          <div class="row" title="Position of the bundle’s path (top-left of its turn points). Arrow keys nudge it; Shift for 10px.">
+            <label class="field">X <input id="bx" type="number" step="1"></label>
+            <label class="field">Y <input id="by" type="number" step="1"></label>
+          </div>
           <label class="field">Lines <output id="lines-out"></output>
             <input id="lines" type="range" min="1" max="8" step="1">
           </label>
