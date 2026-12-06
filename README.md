@@ -7,7 +7,7 @@ Customizable SVG retro line generator.
 - Starts from a random design (3–6 lines per bundle, curated retro palettes).
 - Canvas size presets, background color or a transparent background.
 - Multiple bundles per design, which you can add, duplicate, delete and reorder. **Knockout** draws a background-colored band under a bundle so it cleanly covers the bundles it crosses; with a transparent background it uses a mask instead.
-- For each bundle: line count, stroke width, spacing, line ends, and per-line colors (with palette, reverse and shuffle).
+- For each bundle: line count, stroke width, spacing, line ends, and per-line colors (with palette, reverse and shuffle). **Save as palette** stores the bundle's colors (and the background) as a named palette in the browser; saved palettes appear under *Saved* in the palette list and can be deleted from there.
 - Path editing:
   - Click a bundle to select it.
   - Click the selected bundle to add a turn there. Drag while clicking to bend it straight away.

@@ -70,3 +70,35 @@ export function renamePreset(from, to) {
   if (to !== from) delete all[from];
   return writeJSON(PRESETS_KEY, all);
 }
+
+// Custom color palettes, keyed by name: { bg: '#rrggbb' | null, colors: ['#rrggbb', ...] }.
+const PALETTES_KEY = 'mandrel:palettes';
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Saved palettes as [{ name, bg, colors }], sorted by name. Malformed entries are dropped. */
+export function listPalettes() {
+  const p = readJSON(PALETTES_KEY);
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return [];
+  return Object.entries(p)
+    .map(([name, v]) => ({
+      name,
+      bg: v && HEX.test(v.bg) ? v.bg.toLowerCase() : null,
+      colors: (Array.isArray(v?.colors) ? v.colors : []).filter((c) => HEX.test(c)).map((c) => c.toLowerCase()),
+    }))
+    .filter((v) => v.colors.length)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function savePalette(name, { bg, colors }) {
+  const all = readJSON(PALETTES_KEY);
+  const next = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+  next[name] = { bg: bg ?? null, colors };
+  return writeJSON(PALETTES_KEY, next);
+}
+
+export function deletePalette(name) {
+  const all = readJSON(PALETTES_KEY);
+  if (!all || typeof all !== 'object' || !(name in all)) return false;
+  delete all[name];
+  return writeJSON(PALETTES_KEY, all);
+}

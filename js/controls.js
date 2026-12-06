@@ -102,6 +102,44 @@ function renderBundleList(design, ui) {
   });
 }
 
+// Palette select values are `b:<name>` for built-in palettes and `c:<name>` for saved ones.
+function selectedPalette() {
+  const v = $('palette').value;
+  if (v.startsWith('c:')) {
+    const pal = storage.listPalettes().find((p) => p.name === v.slice(2));
+    if (pal) return pal;
+  }
+  return paletteByName(v.slice(2));
+}
+
+function updatePaletteButtons() {
+  $('palette-delete').disabled = !$('palette').value.startsWith('c:');
+}
+
+function renderPalettes(select) {
+  const sel = $('palette');
+  const current = select ?? sel.value;
+  const option = (value, label) => {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = label;
+    return o;
+  };
+  const builtIn = document.createElement('optgroup');
+  builtIn.label = 'Built-in';
+  PALETTES.forEach((p) => builtIn.append(option(`b:${p.name}`, p.name)));
+  sel.replaceChildren(builtIn);
+  const saved = storage.listPalettes();
+  if (saved.length) {
+    const group = document.createElement('optgroup');
+    group.label = 'Saved';
+    saved.forEach((p) => group.append(option(`c:${p.name}`, p.name)));
+    sel.append(group);
+  }
+  if ([...sel.options].some((o) => o.value === current)) sel.value = current;
+  updatePaletteButtons();
+}
+
 function renderPresets() {
   const sel = $('preset-list');
   const current = sel.value;
@@ -295,12 +333,34 @@ export function initControls() {
   $('knockout').addEventListener('change', (e) => editBundle((b) => { b.knockout = e.target.checked; }));
   $('radius-edge').addEventListener('change', (e) => editBundle((b) => { b.radiusAtEdge = e.target.checked; }));
 
-  $('palette').innerHTML = PALETTES.map((p) => `<option>${p.name}</option>`).join('');
+  $('palette').addEventListener('change', updatePaletteButtons);
   $('palette-apply').addEventListener('click', () => editBundle((b, d) => {
-    const pal = paletteByName($('palette').value);
+    const pal = selectedPalette();
     b.colors = paletteColors(pal, b.lineCount);
-    if (d.canvas.background !== 'transparent' && d.bundles.length === 1) d.canvas.background = pal.bg;
+    if (pal.bg && d.canvas.background !== 'transparent' && d.bundles.length === 1) d.canvas.background = pal.bg;
   }));
+  $('palette-save').addEventListener('click', () => {
+    const b = store.selectedBundle();
+    if (!b) return;
+    const current = $('palette').value;
+    const suggested = current.startsWith('c:') ? current.slice(2) : '';
+    const name = prompt('Save these colors as a palette named', suggested)?.trim().slice(0, 60);
+    if (!name) return;
+    if (PALETTES.some((p) => p.name === name)) { toast(`“${name}” is a built-in palette; pick another name`, 'error'); return; }
+    if (storage.listPalettes().some((p) => p.name === name) && !confirm(`Overwrite saved palette “${name}”?`)) return;
+    const { background } = store.getDesign().canvas;
+    if (storage.savePalette(name, { bg: background === 'transparent' ? null : background, colors: b.colors.slice() })) {
+      renderPalettes(`c:${name}`);
+      toast(`Saved palette “${name}”`);
+    }
+  });
+  $('palette-delete').addEventListener('click', () => {
+    const v = $('palette').value;
+    if (!v.startsWith('c:')) return;
+    const name = v.slice(2);
+    if (!confirm(`Delete saved palette “${name}”?`)) return;
+    if (storage.deletePalette(name)) { renderPalettes(); toast(`Deleted palette “${name}”`); }
+  });
   $('colors-reverse').addEventListener('click', () => editBundle((b) => b.colors.reverse()));
   $('colors-shuffle').addEventListener('click', () => editBundle((b) => {
     for (let i = b.colors.length - 1; i > 0; i--) {
@@ -366,6 +426,7 @@ export function initControls() {
     if (storage.deletePreset(name)) { renderPresets(); toast(`Deleted “${name}”`); }
   });
 
+  renderPalettes();
   renderPresets();
   store.subscribe(sync);
   sync();
