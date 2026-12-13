@@ -213,16 +213,14 @@ export function boundsCenter(points) {
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
-/** Mirror points in place across their bounding-box center: axis 'x' flips horizontally, 'y' vertically. */
-export function flipPoints(points, axis) {
-  const c = boundsCenter(points);
+/** Mirror points in place across `c` (default: their bounding-box center): axis 'x' flips horizontally, 'y' vertically. */
+export function flipPoints(points, axis, c = boundsCenter(points)) {
   for (const p of points) p[axis] = round1(2 * c[axis] - p[axis]);
   return points;
 }
 
-/** Rotate points in place about their bounding-box center. Positive degrees turn clockwise on screen. */
-export function rotatePoints(points, degrees) {
-  const c = boundsCenter(points);
+/** Rotate points in place about `c` (default: their bounding-box center). Positive degrees turn clockwise on screen. */
+export function rotatePoints(points, degrees, c = boundsCenter(points)) {
   const a = (degrees * Math.PI) / 180;
   const cos = Math.cos(a);
   const sin = Math.sin(a);

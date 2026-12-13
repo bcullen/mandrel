@@ -1,5 +1,6 @@
 // Store: the design (persisted, undoable) plus UI selection (neither persisted nor undone).
 import { PALETTES, paletteColors } from './palettes.js';
+import { solveWraps, MAX_DIAMETER } from './mandrel.js';
 
 export const SCHEMA_VERSION = 1;
 const HISTORY_LIMIT = 100;
@@ -10,7 +11,9 @@ export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 4;
 
 let design = null;
-let ui = { bundleId: null, pointIndex: null };
+// mandrelId: the selected mandrel. tool: 'mandrel' while drawing one.
+let ui = { bundleId: null, pointIndex: null, mandrelId: null, tool: null };
+let onWrapError = () => {};
 const listeners = new Set();
 const undoStack = [];
 const redoStack = [];
@@ -21,6 +24,11 @@ export const getDesign = () => design;
 export const getUI = () => ui;
 export const canUndo = () => undoStack.length > 0;
 export const canRedo = () => redoStack.length > 0;
+
+/** Called when an edit is refused because a wrap could no longer reach its mandrel. */
+export function setWrapErrorHandler(fn) {
+  onWrapError = fn;
+}
 
 export function subscribe(fn) {
   listeners.add(fn);
@@ -36,7 +44,7 @@ export function init(d) {
   design = sanitizeDesign(d);
   undoStack.length = 0;
   redoStack.length = 0;
-  ui = { bundleId: design.bundles[0]?.id ?? null, pointIndex: null };
+  ui = { ...ui, bundleId: design.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null };
   emit(true);
 }
 
@@ -58,11 +66,14 @@ function pushHistory(key, snapshot = JSON.stringify(design)) {
  */
 export function update(mutator, { history = true, key = null, validate = null } = {}) {
   const before = JSON.stringify(design);
+  const failedBefore = wrapFailures(design);
   mutator(design);
   normalizeDesign(design);
-  if (validate && !validate(design)) {
+  const wrapBroke = wrapFailures(design) > failedBefore;
+  if (wrapBroke || (validate && !validate(design))) {
     design = JSON.parse(before);
     emit(true); // resync controls that already show the rejected value
+    if (wrapBroke) onWrapError();
     return false;
   }
   if (history) pushHistory(key, before);
@@ -75,7 +86,7 @@ export function update(mutator, { history = true, key = null, validate = null } 
 export function replace(d) {
   pushHistory(null);
   design = sanitizeDesign(d);
-  ui = { bundleId: design.bundles[0]?.id ?? null, pointIndex: null };
+  ui = { ...ui, bundleId: design.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null };
   emit(true);
 }
 
@@ -107,10 +118,15 @@ export function selectedBundle() {
   return design?.bundles.find((b) => b.id === ui.bundleId) || null;
 }
 
+export function selectedMandrel() {
+  return design?.mandrels.find((m) => m.id === ui.mandrelId) || null;
+}
+
 function fixSelection() {
+  if (ui.mandrelId != null && !selectedMandrel()) ui = { ...ui, mandrelId: null };
   const b = selectedBundle();
   if (!b) {
-    ui = { bundleId: null, pointIndex: null };
+    ui = { ...ui, bundleId: null, pointIndex: null };
   } else if (ui.pointIndex != null && (ui.pointIndex < 0 || ui.pointIndex >= b.points.length)) {
     ui = { ...ui, pointIndex: null };
   }
@@ -168,17 +184,69 @@ export function defaultVanishingPoint(b) {
   return { x: Math.round(tip.x + (tip.x - prev.x) * k), y: Math.round(tip.y + (tip.y - prev.y) * k) };
 }
 
-/** Keep derived invariants: colors array length matches lineCount, aimed widths, etc. */
+/**
+ * Recompute a bundle's derived points: wraps round mandrels, then widths aimed at the vanishing
+ * point. An aimed wrap's width depends on where it ends up, so the two are settled together.
+ * Returns false when a wrap can't be solved (its points are then left as they were).
+ */
+export function normalizeBundle(b, d) {
+  const mandrels = d.mandrels || [];
+  let ok = solveWraps(b, mandrels);
+  if (isAimed(b, d)) {
+    aimScales(b, d.vp);
+    if (b.points.some((p) => p.wrap)) {
+      for (let k = 0; k < 3; k++) {
+        ok = solveWraps(b, mandrels);
+        aimScales(b, d.vp);
+      }
+    }
+  }
+  return ok;
+}
+
+/** Number of bundles in `d` with a wrap that can't reach its mandrel (`d` itself is not changed). */
+export function wrapFailures(d) {
+  if (!d?.mandrels?.length) return 0;
+  return d.bundles.filter((b) => b.points.some((p) => p.wrap) && !solveWraps(structuredClone(b), d.mandrels)).length;
+}
+
+/** Keep derived invariants: colors array length matches lineCount, wraps, aimed widths, etc. */
 export function normalizeDesign(d) {
+  if (!Array.isArray(d.mandrels)) d.mandrels = [];
+  for (const m of d.mandrels) m.d = clampNum(m.d, 0, MAX_DIAMETER, 100);
   for (const b of d.bundles) {
     b.lineCount = Math.round(clampNum(b.lineCount, 1, 8, 4));
     if (b.colors.length !== b.lineCount) {
       const base = b.colors.length ? b.colors : PALETTES[0].colors;
       b.colors = Array.from({ length: b.lineCount }, (_, i) => base[i % base.length]);
     }
-    if (isAimed(b, d)) aimScales(b, d.vp);
+    normalizeBundle(b, d);
   }
   return d;
+}
+
+/**
+ * Move bundle `b`'s mandrels along with a transform of the whole bundle (`f` maps a center), so its
+ * wraps keep their shape. A mandrel another bundle is also wrapped round stays put, and this bundle
+ * lets go of it instead. `mirror` flips which way round each wrap goes (a mirrored bundle).
+ */
+export function carryMandrels(d, b, f, { mirror = false } = {}) {
+  const used = new Set(b.points.filter((p) => p.wrap).map((p) => p.wrap.m));
+  for (const id of used) {
+    const shared = d.bundles.some((o) => o.id !== b.id && o.points.some((p) => p.wrap?.m === id));
+    const m = d.mandrels.find((x) => x.id === id);
+    if (shared || !m) {
+      for (const p of b.points) if (p.wrap?.m === id) delete p.wrap;
+    } else {
+      Object.assign(m, f({ x: m.x, y: m.y }));
+    }
+  }
+  if (mirror) for (const p of b.points) if (p.wrap) p.wrap.s = -p.wrap.s;
+}
+
+/** Remove every wrap from bundle `b`; its points keep their places. */
+export function unwrapAll(b) {
+  for (const p of b.points) delete p.wrap;
 }
 
 /** Validate untrusted input (localStorage, presets) into a well-formed design. */
@@ -199,6 +267,9 @@ export function sanitizeDesign(raw) {
           radius: clampNum(p.corner?.radius, 0, 5000, 40),
         },
         scale: clampNum(p.scale, MIN_SCALE, MAX_SCALE, 1),
+        ...(p.wrap && typeof p.wrap.m === 'string' && (p.wrap.s === 1 || p.wrap.s === -1)
+          ? { wrap: { m: p.wrap.m, s: p.wrap.s } }
+          : {}),
       }));
     const lineCount = Math.round(clampNum(b.lineCount, 1, 8, 4));
     const colors = (Array.isArray(b.colors) ? b.colors : []).filter((x) => HEX.test(x));
@@ -228,5 +299,19 @@ export function sanitizeDesign(raw) {
   const vp = v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))
     ? { x: clampNum(v.x, -100000, 100000, 0), y: clampNum(v.y, -100000, 100000, 0) }
     : null;
-  return normalizeDesign({ version: SCHEMA_VERSION, canvas: { width, height, background }, vp, bundles });
+  const mids = new Set();
+  const mandrels = (Array.isArray(src.mandrels) ? src.mandrels : [])
+    .filter((m) => m && Number.isFinite(Number(m.x)) && Number.isFinite(Number(m.y)))
+    .map((m, i) => {
+      let id = typeof m.id === 'string' && m.id ? m.id : `m${i}${Math.random().toString(36).slice(2, 7)}`;
+      while (mids.has(id)) id += 'x';
+      mids.add(id);
+      return {
+        id,
+        x: clampNum(m.x, -100000, 100000, 0),
+        y: clampNum(m.y, -100000, 100000, 0),
+        d: clampNum(m.d, 0, MAX_DIAMETER, 100),
+      };
+    });
+  return normalizeDesign({ version: SCHEMA_VERSION, canvas: { width, height, background }, vp, mandrels, bundles });
 }

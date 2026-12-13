@@ -3,7 +3,11 @@ import * as store from './state.js';
 import { PALETTES, paletteByName, paletteColors } from './palettes.js';
 import { randomBundle, randomDesign, uid } from './random.js';
 import { geometryFor, noNewFold, noNewFoldAll, pointScale } from './render.js';
-import { deleteSelectedPoint, warnFold } from './editor.js';
+import {
+  deleteSelectedPoint, warnFold, wrapPoint, wrapSelectedBundle, nearestMandrel, deleteSelectedMandrel,
+  setMandrelTool, rememberDiameter,
+} from './editor.js';
+import { wrapRun, MAX_DIAMETER } from './mandrel.js';
 import { downloadSVG, copySVG, toast } from './export.js';
 import * as storage from './storage.js';
 
@@ -21,16 +25,23 @@ function setVal(el, v) {
 function editBundle(fn, key) {
   const b = store.selectedBundle();
   if (!b) return;
+  let folded = false;
+  const fold = noNewFold(store.getDesign(), b.id);
   const ok = store.update((d) => fn(d.bundles.find((x) => x.id === b.id), d), {
     key,
-    validate: noNewFold(store.getDesign(), b.id),
+    validate: (d) => { const v = fold(d); folded = !v; return v; },
   });
   if (!ok) {
     // Put the control being used back to the value that was kept.
-    forceSync = true;
-    try { sync(); } finally { forceSync = false; }
-    warnFold();
+    resync();
+    if (folded) warnFold(); // a wrap that can't reach its mandrel is reported by the store
   }
+  return ok;
+}
+
+function resync() {
+  forceSync = true;
+  try { sync(); } finally { forceSync = false; }
 }
 
 function editPoint(fn, key) {
@@ -39,15 +50,45 @@ function editPoint(fn, key) {
   editBundle((b, d) => fn(b.points[pointIndex], b, d, pointIndex), key);
 }
 
+/** Apply `fn` to every point of the wrap the selected point belongs to. */
+function editWrapRun(fn) {
+  editPoint((p, b, d, i) => {
+    const [a, z] = wrapRun(b.points, i) || [i, i];
+    for (let j = a; j <= z; j++) fn(b.points[j], b, d);
+  });
+}
+
 /** Move the shared vanishing point; refused if it would make any bundle fold. */
 function moveVanishingPoint(axis, v) {
   const design = store.getDesign();
   if (!design.vp) return;
-  const ok = store.update((d) => { d.vp[axis] = v; }, { key: `vp-${axis}`, validate: noNewFoldAll(design) });
+  let folded = false;
+  const fold = noNewFoldAll(design);
+  const ok = store.update((d) => { d.vp[axis] = v; }, {
+    key: `vp-${axis}`,
+    validate: (d) => { const r = fold(d); folded = !r; return r; },
+  });
   if (!ok) {
-    forceSync = true;
-    try { sync(); } finally { forceSync = false; }
-    warnFold();
+    resync();
+    if (folded) warnFold();
+  }
+}
+
+/** Change the selected mandrel; refused if it would fold a bundle or pull a wrap off it. */
+function editMandrel(patch, key) {
+  const m = store.selectedMandrel();
+  if (!m) return;
+  let folded = false;
+  const fold = noNewFoldAll(store.getDesign());
+  const ok = store.update((d) => Object.assign(d.mandrels.find((x) => x.id === m.id), patch), {
+    key,
+    validate: (d) => { const r = fold(d); folded = !r; return r; },
+  });
+  if (!ok) {
+    resync();
+    if (folded) warnFold();
+  } else if (patch.d != null) {
+    rememberDiameter(patch.d);
   }
 }
 
@@ -59,11 +100,12 @@ const bundleOrigin = (b) => ({
 
 /** Translate the selected bundle so its origin lands on (x, y); null keeps that axis. */
 function moveBundleTo(x, y) {
-  editBundle((b) => {
+  editBundle((b, d) => {
     const o = bundleOrigin(b);
     const dx = x == null ? 0 : x - o.x;
     const dy = y == null ? 0 : y - o.y;
     for (const p of b.points) { p.x += dx; p.y += dy; }
+    store.carryMandrels(d, b, (c) => ({ x: c.x + dx, y: c.y + dy }));
   });
 }
 
@@ -75,6 +117,7 @@ function resizeCanvas(w, h) {
     const sy = h / d.canvas.height;
     for (const b of d.bundles) for (const p of b.points) { p.x *= sx; p.y *= sy; }
     if (d.vp) d.vp = { x: Math.round(d.vp.x * sx), y: Math.round(d.vp.y * sy) };
+    for (const m of d.mandrels) { m.x *= sx; m.y *= sy; }
     d.canvas.width = w;
     d.canvas.height = h;
   }, { key: 'canvas-size' });
@@ -234,14 +277,48 @@ function sync() {
     renderColors(b);
   }
 
+  // Mandrels
+  const m = store.selectedMandrel();
+  $('mandrel-draw').setAttribute('aria-pressed', String(ui.tool === 'mandrel'));
+  $('mandrel-empty').hidden = !!m;
+  $('mandrel-empty').textContent = design.mandrels.length
+    ? 'Click a mandrel on the canvas to select it.'
+    : 'Draw a circle on the canvas, then bend a bundle round it.';
+  $('mandrel-controls').hidden = !m;
+  if (m) {
+    setVal($('mx'), Math.round(m.x * 10) / 10);
+    setVal($('my'), Math.round(m.y * 10) / 10);
+    setVal($('md'), Math.round(m.d * 10) / 10);
+    setVal($('md-range'), Math.min(Math.round(m.d), 600));
+    $('md-out').textContent = Math.round(m.d);
+    const users = design.bundles.filter((x) => x.points.some((p) => p.wrap?.m === m.id)).length;
+    $('mandrel-users').textContent = users
+      ? `${users} bundle${users > 1 ? 's are' : ' is'} wrapped round it.`
+      : 'Nothing is wrapped round it yet.';
+    $('mandrel-wrap').disabled = !b;
+    $('mandrel-wrap').title = b
+      ? 'Bend the selected bundle round this mandrel, at its turn or spot nearest the mandrel'
+      : 'Select a bundle first';
+  }
+
   if (point) {
     const end = ui.pointIndex === 0 || ui.pointIndex === b.points.length - 1;
+    const wrapped = !!point.wrap;
+    const wm = wrapped ? design.mandrels.find((x) => x.id === point.wrap.m) : null;
+    $('wrap-info').hidden = !wrapped;
+    if (wm) {
+      const run = wrapRun(b.points, ui.pointIndex);
+      const turns = run[1] - run[0] + 1;
+      $('wrap-text').textContent = `Wrapped round a ⌀${Math.round(wm.d)} mandrel${turns > 1 ? ` (${turns} turns)` : ''}. Drag it, or the mandrel, to move both.`;
+    }
+    $('wrap-point').hidden = wrapped || end || !design.mandrels.length;
+    for (const id of ['turn-type', 'px', 'py']) $(id).closest('.segmented, .row').hidden = wrapped;
     const angle = point.corner.type === 'angle';
     $('turn-round').setAttribute('aria-checked', String(!angle));
     $('turn-angle').setAttribute('aria-checked', String(angle));
     $('turn-round').disabled = end;
     $('turn-angle').disabled = end;
-    $('radius-field').hidden = angle || end;
+    $('radius-field').hidden = angle || end || wrapped;
     setVal($('radius'), Math.min(point.corner.radius, 600));
     let label = `${Math.round(point.corner.radius)}`;
     if (!angle && !end) {
@@ -258,7 +335,8 @@ function sync() {
     setVal($('px'), Math.round(point.x * 10) / 10);
     setVal($('py'), Math.round(point.y * 10) / 10);
     $('point-del').disabled = end || b.points.length <= 2;
-    $('point-del').title = end ? 'Endpoints can’t be deleted' : '';
+    $('point-del').title = end ? 'Endpoints can’t be deleted' : wrapped ? 'Removes the whole wrap' : '';
+    $('point-del').textContent = wrapped ? 'Delete wrap' : 'Delete point';
   }
 }
 
@@ -321,6 +399,8 @@ export function initControls() {
     if (!b) return;
     const copy = structuredClone(b);
     copy.id = uid();
+    // The copy is offset from the mandrels, so it lets go of them and keeps its shape.
+    store.unwrapAll(copy);
     const off = Math.round(b.strokeWidth * 3);
     copy.points.forEach((p) => { p.x += off; p.y += off; });
     store.update((d) => d.bundles.splice(d.bundles.findIndex((x) => x.id === b.id) + 1, 0, copy));
@@ -458,10 +538,41 @@ export function initControls() {
   $('turn-round').addEventListener('click', () => editPoint((p) => { p.corner.type = 'round'; }));
   $('turn-angle').addEventListener('click', () => editPoint((p) => { p.corner.type = 'angle'; }));
   $('radius').addEventListener('input', (e) => editPoint((p) => { p.corner.radius = Number(e.target.value); }, 'radius'));
-  $('width').addEventListener('input', (e) => editPoint((p, b, d, i) => store.setPointScale(b, i, Number(e.target.value) / 100, d), 'width'));
+  $('width').addEventListener('input', (e) => editPoint((p, b, d, i) => {
+    const s = Number(e.target.value) / 100;
+    const run = !store.isAimed(b, d) && wrapRun(b.points, i);
+    // A wrap keeps one width all the way round.
+    if (run) for (let j = run[0]; j <= run[1]; j++) b.points[j].scale = s;
+    else store.setPointScale(b, i, s, d);
+  }, 'width'));
   $('px').addEventListener('change', (e) => editPoint((p) => { p.x = Number(e.target.value) || 0; }));
   $('py').addEventListener('change', (e) => editPoint((p) => { p.y = Number(e.target.value) || 0; }));
   $('point-del').addEventListener('click', () => deleteSelectedPoint());
+  $('wrap-point').addEventListener('click', () => {
+    const b = store.selectedBundle();
+    const { pointIndex } = store.getUI();
+    const m = b && pointIndex != null && nearestMandrel(b.points[pointIndex]);
+    if (m) wrapPoint(b.id, pointIndex, m.id);
+  });
+  $('wrap-side').addEventListener('click', () => editWrapRun((p) => { p.wrap.s = -p.wrap.s; }));
+  $('wrap-unwrap').addEventListener('click', () => editWrapRun((p) => { delete p.wrap; }));
+
+  // Mandrels
+  $('mandrel-draw').addEventListener('click', () => setMandrelTool(store.getUI().tool !== 'mandrel'));
+  const mandrelNum = (axis, el) => el.addEventListener('change', () => {
+    const v = numOrNull(el.value);
+    if (v == null) { resync(); return; }
+    editMandrel({ [axis]: axis === 'd' ? Math.min(MAX_DIAMETER, Math.max(0, v)) : v });
+  });
+  mandrelNum('x', $('mx'));
+  mandrelNum('y', $('my'));
+  mandrelNum('d', $('md'));
+  $('md-range').addEventListener('input', (e) => editMandrel({ d: Number(e.target.value) }, 'mandrel-d'));
+  $('mandrel-wrap').addEventListener('click', () => {
+    const m = store.selectedMandrel();
+    if (m) wrapSelectedBundle(m.id);
+  });
+  $('mandrel-del').addEventListener('click', () => deleteSelectedMandrel());
 
   // Export
   $('download').addEventListener('click', () => downloadSVG(store.getDesign()));
