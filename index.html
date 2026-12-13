@@ -30,7 +30,9 @@
       </svg>
       <input id="slide-x" class="pos-slider x" type="range" step="1" aria-label="Bundle X position (center)" title="Bundle X position" hidden>
       <input id="slide-y" class="pos-slider y" type="range" step="1" aria-label="Bundle Y position (center)" title="Bundle Y position" hidden>
-      <div id="stage-tools" class="stage-tools" role="toolbar" aria-label="Transform bundle" aria-orientation="vertical" hidden>
+      <div id="stage-tools" class="stage-tools" role="toolbar" aria-label="Edit tools" aria-orientation="vertical">
+        <button id="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button id="redo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
         <button data-action="flip-h" title="Flip horizontally" aria-label="Flip horizontally"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6 3 18h6z"/><path d="M15 6l6 12h-6z"/></svg></button>
         <button data-action="flip-v" title="Flip vertically" aria-label="Flip vertically"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" stroke-dasharray="2 2"/><path d="M6 9 18 3v6z"/><path d="M6 15l12 6v-6z"/></svg></button>
         <button data-action="rotate-ccw" title="Rotate −15°" aria-label="Rotate 15 degrees counterclockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 17"/></svg></button>
@@ -44,8 +46,6 @@
       <header class="brand">
         <h1>Mandrel</h1>
         <div class="row tight">
-          <button id="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">↶</button>
-          <button id="redo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo">↷</button>
           <button id="randomize-all" class="primary">Randomize all</button>
         </div>
       </header>

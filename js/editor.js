@@ -74,15 +74,18 @@ const bundleCenter = (b) => boundsCenter(b.points);
 /** Show the X/Y sliders beside the canvas frame for the selected bundle, and sync their values. */
 function syncSliders() {
   const b = store.selectedBundle();
-  slideX.hidden = slideY.hidden = tools.hidden = !b;
-  if (!b) return;
-  const { width: W, height: H } = store.getDesign().canvas;
+  // The toolbar stays visible (undo/redo); only its transform buttons need a selection.
+  slideX.hidden = slideY.hidden = !b;
+  for (const btn of tools.querySelectorAll('button[data-action]')) btn.hidden = !b;
   const frame = $('canvas-frame').getBoundingClientRect();
   const wrap = stage.parentElement.getBoundingClientRect();
-  // Extend each track by half a thumb at both ends so the thumb center lines up with canvas coordinates.
-  const thumb = slideX.offsetHeight;
   const left = frame.left - wrap.left;
   const top = frame.top - wrap.top;
+  Object.assign(tools.style, { top: `${top}px`, left: `${left + frame.width + SLIDER_GAP_PX}px` });
+  if (!b) return;
+  const { width: W, height: H } = store.getDesign().canvas;
+  // Extend each track by half a thumb at both ends so the thumb center lines up with canvas coordinates.
+  const thumb = slideX.offsetHeight;
   Object.assign(slideX.style, {
     left: `${left - thumb / 2}px`,
     width: `${frame.width + thumb}px`,
@@ -93,7 +96,6 @@ function syncSliders() {
     height: `${frame.height + thumb}px`,
     left: `${left - SLIDER_GAP_PX - thumb}px`,
   });
-  Object.assign(tools.style, { top: `${top}px`, left: `${left + frame.width + SLIDER_GAP_PX}px` });
   slideX.max = W;
   slideY.max = H;
   slideX.min = slideY.min = 0;
