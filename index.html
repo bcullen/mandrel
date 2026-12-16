@@ -33,6 +33,7 @@
       <div id="stage-tools" class="stage-tools" role="toolbar" aria-label="Edit tools" aria-orientation="vertical">
         <button id="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
         <button id="redo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+        <button id="mandrel-tool" aria-pressed="false" title="Draw a mandrel (M)" aria-label="Draw a mandrel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="3.5"/><path d="M4 21v-7a8 8 0 0 1 16 0v7"/></svg></button>
         <button data-action="flip-h" title="Flip horizontally" aria-label="Flip horizontally"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6 3 18h6z"/><path d="M15 6l6 12h-6z"/></svg></button>
         <button data-action="flip-v" title="Flip vertically" aria-label="Flip vertically"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" stroke-dasharray="2 2"/><path d="M6 9 18 3v6z"/><path d="M6 15l12 6v-6z"/></svg></button>
         <button data-action="rotate-ccw" title="Rotate −15°" aria-label="Rotate 15 degrees counterclockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 17"/></svg></button>
@@ -155,7 +156,14 @@
         <summary>Selected point</summary>
         <div id="point-empty" class="muted">Click a selected bundle to add a turn, or click a handle to select it.</div>
         <div id="point-controls">
-          <div class="segmented" role="radiogroup" aria-label="Turn type">
+          <div id="wrap-info">
+            <p class="muted small" id="wrap-text"></p>
+            <div class="row">
+              <button id="wrap-side" title="Wrap round the other side of the mandrel">Other side</button>
+              <button id="wrap-unwrap" title="Let go of the mandrel; the bundle keeps its shape">Unwrap</button>
+            </div>
+          </div>
+          <div class="segmented" id="turn-type" role="radiogroup" aria-label="Turn type">
             <button id="turn-round" role="radio">Rounded</button>
             <button id="turn-angle" role="radio">Angled</button>
           </div>
@@ -169,8 +177,35 @@
             <label class="field">X <input id="px" type="number" step="1"></label>
             <label class="field">Y <input id="py" type="number" step="1"></label>
           </div>
-          <button id="point-del">Delete point</button>
+          <div class="row wrap">
+            <button id="wrap-point" title="Bend the bundle round the mandrel nearest this turn, so its inside edge hugs the circle. You can also drop the turn onto a mandrel.">Wrap round nearest mandrel</button>
+            <button id="point-del">Delete point</button>
+          </div>
         </div>
+      </details>
+
+      <details open id="mandrel-panel">
+        <summary>Mandrels</summary>
+        <div class="row">
+          <button id="mandrel-draw" aria-pressed="false" title="Then click on the canvas to place the center and drag outward to size it (M)">Draw mandrel</button>
+        </div>
+        <div id="mandrel-empty" class="muted"></div>
+        <div id="mandrel-controls">
+          <div class="row">
+            <label class="field">X <input id="mx" type="number" step="1"></label>
+            <label class="field">Y <input id="my" type="number" step="1"></label>
+          </div>
+          <label class="field" title="The bundle’s innermost line touches the mandrel, so this is the diameter of the curve inside the bend">Diameter <output id="md-out"></output>
+            <input id="md-range" type="range" min="0" max="600" step="1">
+          </label>
+          <label class="field">Exact diameter <input id="md" type="number" min="0" max="8000" step="1"></label>
+          <p class="muted small" id="mandrel-users"></p>
+          <div class="row wrap">
+            <button id="mandrel-wrap">Wrap selected bundle</button>
+            <button id="mandrel-del">Delete mandrel</button>
+          </div>
+        </div>
+        <p class="muted small">Mandrels are guides and aren’t exported.</p>
       </details>
 
       <details open>

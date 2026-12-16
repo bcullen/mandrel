@@ -24,6 +24,13 @@ https://bcullen.github.io/mandrel/
   - **Linear** taper makes straight stripes that converge like real perspective. **Smooth** eases from one width to the next, so stripes curve out like a flare.
   - **Aim at vanishing point** makes the widths follow one vanishing point that the whole design shares, so several bundles can converge on the same spot. Each point's width is proportional to its distance from the vanishing point, and updates live as you drag the crosshair on the canvas (**Alt** snaps to the grid), type its X/Y, or move the bundle's turns. With a bundle aimed, changing one point's Width resizes the whole bundle and keeps its proportions. Turning aim off keeps the current widths as ordinary per-point widths.
   - **Reset widths** puts every point back to 100%. Turning Perspective off keeps the widths for later.
+- **Mandrels** let you make precise bends by wrapping a bundle around a circle, like bending wire round a former:
+  - Click **Draw mandrel** (or press **M**, or use the toolbar button), then click on the canvas to place its center and drag outward to size it. A plain click places one at the last diameter. **Shift** snaps the diameter to 10px steps and **Alt** snaps the center to the grid. You can also type an exact **X**, **Y** and **Diameter** in the *Mandrels* panel, or drag the square on its rim.
+  - To wrap a bundle, drop one of its turns onto a mandrel, use **Wrap selected bundle** in the *Mandrels* panel (this bends at the turn nearest the mandrel, or adds one), or use **Wrap round nearest mandrel** under *Selected point*.
+  - The inside edge of the innermost line hugs the mandrel exactly, so the curve inside the bend has the mandrel's diameter. Wraps of more than 90° are split over several turns, so a bundle can go most of the way round a mandrel. A bundle can run from one mandrel to the next for S-bends.
+  - Wraps stay live. Move or resize the mandrel, move the turns either side, or change the stroke width or line count, and the bend follows. Dragging a wrapped turn moves its mandrel. **Other side** wraps the other way round, **Unwrap** lets go and keeps the shape, and **Delete wrap** removes the bend.
+  - Moving, flipping or rotating the whole bundle carries its mandrels with it. If another bundle also uses a mandrel, the mandrel stays put and the moved bundle lets go of it.
+  - Mandrels are guides: they are saved with the design but not exported. Deleting one keeps the shapes of the bundles wrapped round it.
 - Export: download an `.svg` file, or copy the SVG code.
 - Your current design is autosaved in the browser, and you can also save named designs.
 
@@ -46,5 +53,7 @@ With **Perspective**, each point has a scale, and a line edge at offset *d* sits
 With a vanishing point, each scale is *k* × the point's distance from it, so a straight segment heading for the vanishing point (Linear taper) converges on it exactly.
 
 Tapered lines are drawn as filled outlines instead of strokes. Bundles without perspective produce exactly the same SVG as before.
+
+A **mandrel** wrap is a run of turns tagged with the mandrel and a side. Whenever the design changes, it is solved again ([js/mandrel.js](js/mandrel.js)). The centerline goes round the mandrel at radius *R* = diameter/2 + (largest offset + stroke width/2) × scale. The segments into and out of the wrap are the exact tangents from the neighbouring points (or the common tangent to a neighbouring mandrel). The arc between them is split into turns of at most 90°, each placed where the tangents at the ends of its piece of arc meet. Every one of those fillets has radius *R* and is centered on the mandrel. An edit that would put a neighbouring point inside that circle is refused. On a bundle aimed at a vanishing point, a wrap's width varies slightly round the arc, so it only approximately hugs the mandrel.
 
 See [js/geometry.js](js/geometry.js).
