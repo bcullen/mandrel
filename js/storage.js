@@ -33,6 +33,23 @@ export function loadAutosave() {
   return clean.bundles.length ? clean : null;
 }
 
+// The design as it was last randomized: an autosave that still matches it holds no work of the user's.
+const PRISTINE_KEY = 'mandrel:pristine';
+
+export function markPristine(design) {
+  try { localStorage.setItem(PRISTINE_KEY, JSON.stringify(design)); } catch { /* not critical */ }
+}
+
+/** True when the autosaved design is untouched since it was randomized. */
+export function autosaveIsPristine() {
+  try {
+    const a = localStorage.getItem(AUTOSAVE_KEY);
+    return !!a && a === localStorage.getItem(PRISTINE_KEY);
+  } catch {
+    return false;
+  }
+}
+
 let timer = null;
 export function scheduleAutosave(design) {
   clearTimeout(timer);

@@ -350,14 +350,73 @@ function bindColorPair(colorEl, hexEl, apply, key) {
   hexEl.addEventListener('blur', () => sync());
 }
 
+// The design as last randomized or loaded (JSON), so Randomize all can tell whether there is work to lose.
+let pristine = null;
+
+/** Record the current design as having no unsaved changes. */
+export function markPristine() {
+  pristine = JSON.stringify(store.getDesign());
+  storage.markPristine(store.getDesign());
+}
+
+/** True when the design differs from how it was last randomized or loaded, and from every saved design. */
+function hasUnsavedChanges() {
+  const cur = JSON.stringify(store.getDesign());
+  if (cur === pristine) return false;
+  return !Object.values(storage.listPresets()).some((d) => JSON.stringify(d) === cur);
+}
+
+function randomizeAll() {
+  const { width, height } = store.getDesign().canvas;
+  store.replace(randomDesign(width, height));
+  markPristine();
+}
+
+/** Save the current design under `name` (asking before overwriting). Returns true once saved. */
+function saveDesignAs(name) {
+  if (!name) { toast('Enter a name first', 'error'); return false; }
+  if (storage.presetNames().includes(name) && !confirm(`Overwrite saved design “${name}”?`)) return false;
+  if (!storage.savePreset(name, store.getDesign())) return false;
+  toast(`Saved “${name}”`);
+  renderPresets();
+  $('preset-list').value = name;
+  $('preset-name').value = name;
+  return true;
+}
+
+/** Randomize all, first offering to save a design that has unsaved changes. */
+function initRandomizeAll() {
+  const dlg = $('randomize-dialog');
+  const nameEl = $('randomize-save-name');
+  $('randomize-all').addEventListener('click', () => {
+    if (!hasUnsavedChanges()) { randomizeAll(); return; }
+    nameEl.value = $('preset-name').value.trim();
+    syncSave();
+    dlg.showModal();
+    nameEl.focus();
+    nameEl.select();
+  });
+  const syncSave = () => { $('randomize-save').disabled = !nameEl.value.trim(); };
+  nameEl.addEventListener('input', syncSave);
+  const save = () => {
+    if (!nameEl.value.trim()) return;
+    if (!saveDesignAs(nameEl.value.trim())) { nameEl.focus(); return; }
+    dlg.close();
+    randomizeAll();
+  };
+  $('randomize-save').addEventListener('click', save);
+  nameEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); save(); }
+  });
+  $('randomize-discard').addEventListener('click', () => { dlg.close(); randomizeAll(); });
+  $('randomize-cancel').addEventListener('click', () => dlg.close());
+}
+
 export function initControls() {
   // Undo / redo / randomize all
   $('undo').addEventListener('click', () => store.undo());
   $('redo').addEventListener('click', () => store.redo());
-  $('randomize-all').addEventListener('click', () => {
-    const { width, height } = store.getDesign().canvas;
-    store.replace(randomDesign(width, height));
-  });
+  initRandomizeAll();
 
   // Canvas
   $('canvas-preset').addEventListener('change', (e) => {
@@ -580,20 +639,14 @@ export function initControls() {
 
   // Presets
   $('preset-save').addEventListener('click', () => {
-    const name = $('preset-name').value.trim();
-    if (!name) { toast('Enter a name first', 'error'); return; }
-    if (storage.presetNames().includes(name) && !confirm(`Overwrite saved design “${name}”?`)) return;
-    if (storage.savePreset(name, store.getDesign())) {
-      toast(`Saved “${name}”`);
-      renderPresets();
-      $('preset-list').value = name;
-    }
+    saveDesignAs($('preset-name').value.trim());
   });
   $('preset-load').addEventListener('click', () => {
     const name = $('preset-list').value;
     const d = name && storage.loadPreset(name);
     if (!d) return;
     store.replace(d);
+    markPristine();
     $('preset-name').value = name;
     toast(`Loaded “${name}”`);
   });

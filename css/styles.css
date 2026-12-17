@@ -159,3 +159,10 @@ button.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; s
   .app { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; }
   .sidebar { border-left: none; border-top: 1px solid var(--line); }
 }
+
+/* Modal dialog (Randomize all: save first?) */
+.dialog { width: min(380px, calc(100vw - 32px)); padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--ui-bg); color: var(--ink); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.dialog::backdrop { background: rgba(1, 5, 10, .35); }
+.dialog h2 { margin: 0 0 4px; font-size: 16px; }
+.dialog p { margin: 0 0 10px; }
+.dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
