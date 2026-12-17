@@ -236,6 +236,18 @@
       </details>
     </aside>
   </main>
+  <dialog id="randomize-dialog" class="dialog" aria-labelledby="randomize-dialog-title">
+    <h2 id="randomize-dialog-title">Save your current design first?</h2>
+    <p class="muted small">Randomize all replaces everything on the canvas with a new design.</p>
+    <label class="field">Name
+      <input id="randomize-save-name" type="text" placeholder="Name" maxlength="60">
+    </label>
+    <div class="row dialog-actions">
+      <button type="button" id="randomize-cancel">Cancel</button>
+      <button type="button" id="randomize-discard">Don’t save</button>
+      <button type="button" id="randomize-save" class="primary">Save &amp; randomize</button>
+    </div>
+  </dialog>
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <script type="module" src="js/main.js"></script>
 </body>
