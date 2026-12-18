@@ -43,7 +43,7 @@ test('selecting something else lets go of the vanishing point', () => {
   init({ ...design([bundle()]), vp: { x: 10, y: 10 } });
   setUI({ vpSelected: true });
   assert.equal(getUI().vpSelected, true);
-  setUI({ tool: 'pen' });
+  setUI({ tool: 'point' });
   assert.equal(getUI().vpSelected, true, 'changing tool keeps it');
   setUI({ mandrelId: null });
   assert.equal(getUI().vpSelected, false);

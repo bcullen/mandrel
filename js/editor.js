@@ -1,8 +1,8 @@
-// Stage rendering and pointer interaction: the tools (select, pen, mandrel), dragging bundles,
+// Stage rendering and pointer interaction: the tools (select, point, pen, mandrel), dragging bundles,
 // turns, mandrels and the vanishing point, keyboard shortcuts, and the status bar.
 import * as store from './state.js';
 import {
-  MIN_SCALE, MAX_SCALE, isAimed, setPointScale, normalizeDesign, normalizeBundle, carryMandrels,
+  MIN_SCALE, MAX_SCALE, isAimed, setPointScale, normalizeDesign, normalizeBundle, carryMandrels, sanitizeDesign,
 } from './state.js';
 import {
   renderArt, geometryFor, bundleWidth, bundleFolds, noNewFold, noNewFoldAll, isTapered, pointScale, taperedOutlineD,
@@ -33,6 +33,17 @@ let dragSeq = 0;
 /** The last press on a bundle, to spot a double-click in the Select tool. */
 let lastPress = null;
 
+/**
+ * The Pen tool's bundle in progress: its style (a bundle without points), the points placed so far,
+ * and where the next one would go (the pointer). It joins the design when finished.
+ */
+let pen = null;
+/** A Pen click this close to the last point (screen pixels) finishes the bundle: so does a double-click. */
+const PEN_FINISH_PX = 8;
+/** Makes a new bundle in the current Randomize settings; set by Layers, which adds bundles too. */
+let newBundleSource = null;
+export const setNewBundleSource = (fn) => { newBundleSource = fn; };
+
 const $ = (id) => document.getElementById(id);
 
 function unitsPerPixel() {
@@ -61,7 +72,10 @@ export function renderStage() {
   }
   $('canvas-under').setAttribute('display', background === 'transparent' ? 'inline' : 'none');
 
-  const { defs, body } = renderArt(design, { idPrefix: 'stage' });
+  // The Pen tool's bundle in progress is drawn on top, as it will look.
+  const draft = penBundle();
+  const shown = draft ? { ...design, bundles: [...design.bundles, draft] } : design;
+  const { defs, body } = renderArt(shown, { idPrefix: 'stage' });
   artDefs.innerHTML = defs;
   ghost.innerHTML = body;
   art.innerHTML = body;
@@ -97,12 +111,13 @@ function syncRail() {
   for (const btn of rail.querySelectorAll('[data-tool]')) btn.setAttribute('aria-pressed', String(btn.dataset.tool === ui.tool));
   const none = !store.selectedBundle();
   for (const btn of rail.querySelectorAll('[data-action]')) btn.disabled = none;
-  stage.classList.toggle('drawing', ui.tool === 'mandrel');
-  stage.classList.toggle('tool-pen', ui.tool === 'pen');
+  stage.classList.toggle('drawing', ui.tool === 'mandrel' || ui.tool === 'pen');
+  stage.classList.toggle('tool-point', ui.tool === 'point');
 }
 
-/** Switch the canvas tool: 'select', 'pen' or 'mandrel'. */
+/** Switch the canvas tool: 'select', 'point', 'pen' or 'mandrel'. Leaving Pen keeps a bundle in progress. */
 export function setTool(tool) {
+  if (pen && tool !== 'pen') commitPen();
   store.setUI({ tool, ...(tool === 'mandrel' ? { mandrelId: null } : {}) });
 }
 
@@ -194,6 +209,7 @@ function renderOverlay() {
   }
   html += mandrelsOver(design, ui, upp);
   html += vanishingPointMarker(design, upp, ui);
+  html += penOverlay(upp);
   overlay.innerHTML = html;
   syncRail();
   renderStatus(design, ui, b);
@@ -215,8 +231,23 @@ function statusFor(design, ui, b) {
         keys: [['Shift', '10px steps'], ['Alt', 'snap center to grid'], ['Esc', 'cancel']],
       };
   }
-  if (target) return { hint: 'Release to wrap the bundle round this mandrel.', keys: [] };
   if (ui.tool === 'pen') {
+    const n = pen?.points.length ?? 0;
+    if (!n) {
+      return {
+        hint: 'Click to place the first point of a new bundle, then click to add more.',
+        keys: [['Shift', 'snap 45°'], ['Alt', 'grid'], ['Esc', 'Select tool']],
+      };
+    }
+    return {
+      hint: n < 2
+        ? 'Click to place the next point.'
+        : `${n} points. Click to add another; double-click, or click the last point, to finish.`,
+      keys: [['Enter', 'finish'], ['⌫', 'remove last point'], ['Shift', 'snap 45°'], ['Alt', 'grid'], ['Esc', 'cancel']],
+    };
+  }
+  if (target) return { hint: 'Release to wrap the bundle round this mandrel.', keys: [] };
+  if (ui.tool === 'point') {
     return {
       hint: 'Click a bundle to add a turn there. Drag while clicking to bend it straight away.',
       keys: [['Shift', 'snap 45°'], ['Alt', 'grid'], ['V', 'Select tool']],
@@ -232,7 +263,7 @@ function statusFor(design, ui, b) {
   if (!b) {
     return {
       hint: 'Click a bundle or mandrel to select it.',
-      keys: [['P', 'add turns'], ['M', 'draw a mandrel'], ['?', 'all shortcuts']],
+      keys: [['P', 'draw a bundle'], ['A', 'add turns'], ['M', 'draw a mandrel'], ['?', 'all shortcuts']],
     };
   }
   const p = ui.pointIndex != null ? b.points[ui.pointIndex] : null;
@@ -257,7 +288,7 @@ function statusFor(design, ui, b) {
   };
 }
 
-const TOOL_NAMES = { select: 'Select', pen: 'Pen', mandrel: 'Mandrel' };
+const TOOL_NAMES = { select: 'Select', point: 'Point', pen: 'Pen', mandrel: 'Mandrel' };
 
 function renderStatus(design, ui, b) {
   const { hint, keys } = statusFor(design, ui, b);
@@ -390,7 +421,9 @@ function onPointerDown(e) {
   const msize = e.target.closest('[data-msize]');
   const ui = store.getUI();
 
-  if (ui.tool === 'mandrel') {
+  if (ui.tool === 'pen') {
+    penDown(e, p);
+  } else if (ui.tool === 'mandrel') {
     const c = e.altKey ? { x: Math.round(p.x / GRID) * GRID, y: Math.round(p.y / GRID) * GRID } : { x: Math.round(p.x), y: Math.round(p.y) };
     const m = { id: uid(), x: c.x, y: c.y, d: lastDiameter };
     store.update((d) => { d.mandrels.push(m); });
@@ -430,8 +463,8 @@ function onPointerDown(e) {
       now - lastPress.t < DOUBLE_CLICK_MS &&
       Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < DOUBLE_CLICK_PX;
     lastPress = double ? null : { id, t: now, x: e.clientX, y: e.clientY };
-    if (ui.tool === 'pen' || double) {
-      // Pen: every click adds a turn. Select: a double-click on the selected bundle does.
+    if (ui.tool === 'point' || double) {
+      // Point: every click adds a turn. Select: a double-click on the selected bundle does.
       if (id !== ui.bundleId) store.setUI({ bundleId: id, pointIndex: null, mandrelId: null });
       addTurnAt(e, id, p);
     } else {
@@ -452,6 +485,117 @@ function onPointerDown(e) {
   } else {
     store.setUI({ bundleId: null, pointIndex: null });
   }
+}
+
+/** The style for a bundle drawn with Pen: the Randomize settings, without perspective. */
+function penStyle() {
+  const d = store.getDesign();
+  const nb = newBundleSource ? newBundleSource() : { lineCount: 4, strokeWidth: 24, spacing: 8, knockout: true, points: [] };
+  for (const k of ['perspective', 'taper', 'aimVP', 'vpK']) delete nb[k];
+  const corner = nb.points[1]?.corner ?? { type: 'round', radius: Math.round(nb.strokeWidth * 1.5) };
+  // Sanitizing fills in every field a bundle needs, so the preview draws like the real thing.
+  const [style] = sanitizeDesign({ canvas: d.canvas, bundles: [{ ...nb, points: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }] }).bundles;
+  return { style, corner };
+}
+
+/** A bundle through `points` in the style of Pen draft `draft`. */
+function penBundleThrough(draft, points) {
+  return {
+    ...draft.style,
+    points: points.map((q) => ({ x: q.x, y: q.y, corner: { ...draft.corner }, scale: 1 })),
+  };
+}
+
+/** The bundle in progress as it would be with a click at the pointer, or null while it has under two points. */
+function penBundle() {
+  if (!pen || store.getUI().tool !== 'pen') return null;
+  const pts = [...pen.points];
+  const last = pts[pts.length - 1];
+  if (pen.cursor && last && dist(pen.cursor, last) > 0.5) pts.push(pen.cursor);
+  return pts.length >= 2 ? penBundleThrough(pen, pts) : null;
+}
+
+/** Where a Pen click at `p` puts its point: Shift snaps to 45° from the last point, Alt to the grid. */
+function penSnap(p, e) {
+  const points = pen?.points ?? [];
+  const q = snap({ points }, points.length, p, e);
+  return { x: Math.round(q.x), y: Math.round(q.y) };
+}
+
+/** Pen: start a bundle, add a point to it, or finish it (a click on its last point, or a double-click). */
+function penDown(e, p) {
+  e.preventDefault();
+  if (!pen) {
+    pen = { ...penStyle(), points: [penSnap(p, e)], cursor: null };
+    store.setUI({ bundleId: null, pointIndex: null, mandrelId: null });
+    renderStage();
+    return;
+  }
+  const last = pen.points[pen.points.length - 1];
+  if (dist(p, last) / unitsPerPixel() < PEN_FINISH_PX) {
+    finishPen();
+    return;
+  }
+  const q = penSnap(p, e);
+  const next = [...pen.points, q];
+  if (next.length >= 3 && blocked(penBundleThrough(pen, next))) {
+    warnBlocked();
+    return;
+  }
+  pen.points = next;
+  pen.cursor = q;
+  renderStage();
+}
+
+/** Add the bundle in progress to the design (one undo step) and select it. Under two points, drop it. */
+function commitPen() {
+  const draft = pen;
+  pen = null;
+  if (!draft || draft.points.length < 2) {
+    renderStage();
+    return false;
+  }
+  const nb = penBundleThrough(draft, draft.points);
+  store.update((d) => { d.bundles.push(nb); });
+  store.setUI({ bundleId: nb.id, pointIndex: null, mandrelId: null });
+  return true;
+}
+
+/** Finish the bundle in progress and go back to Select, to edit it. */
+function finishPen() {
+  if (commitPen()) setTool('select');
+}
+
+function cancelPen() {
+  pen = null;
+  renderStage();
+}
+
+/** Take back the last point placed; the bundle in progress goes once none are left. */
+function undoPenPoint() {
+  pen.points.pop();
+  if (!pen.points.length) cancelPen();
+  else renderStage();
+}
+
+/** The Pen tool's guides: the path so far, a dashed line to the pointer, and its points. */
+function penOverlay(upp) {
+  if (!pen || store.getUI().tool !== 'pen') return '';
+  const pts = pen.points;
+  const sw = fmt(1.5 * upp);
+  let html = '';
+  if (pts.length > 1) {
+    html += `<polyline class="pen-path" points="${pts.map((q) => `${fmt(q.x)},${fmt(q.y)}`).join(' ')}" stroke-width="${sw}"/>`;
+  }
+  const last = pts[pts.length - 1];
+  if (pen.cursor && dist(pen.cursor, last) > 0.5) {
+    html += `<line class="pen-next" x1="${fmt(last.x)}" y1="${fmt(last.y)}" x2="${fmt(pen.cursor.x)}" y2="${fmt(pen.cursor.y)}" stroke-width="${sw}" stroke-dasharray="${fmt(6 * upp)} ${fmt(4 * upp)}"/>`;
+  }
+  pts.forEach((q, i) => {
+    const isLast = i === pts.length - 1;
+    html += `<circle class="pen-point${isLast ? ' last' : ''}" cx="${fmt(q.x)}" cy="${fmt(q.y)}" r="${fmt((isLast ? 6 : 5) * upp)}" stroke-width="${fmt(2 * upp)}"/>`;
+  });
+  return html;
 }
 
 /** Add a turn to bundle `id` at the spot on it nearest `p`, and start dragging it (to bend straight away). */
@@ -639,6 +783,12 @@ function snap(b, index, p, e) {
 }
 
 function onPointerMove(e) {
+  if (!drag && pen && store.getUI().tool === 'pen') {
+    // Show where the next point would go.
+    pen.cursor = penSnap(toSVG(e), e);
+    renderStage();
+    return;
+  }
   if (!drag || e.pointerId !== drag.pointerId) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD_PX) return;
   if (drag.mode === 'vp') {
@@ -831,6 +981,19 @@ function onKeyDown(e) {
   const typing = t instanceof HTMLElement && (t.matches('input, select, textarea') || t.isContentEditable);
   const mod = e.metaKey || e.ctrlKey;
 
+  if (pen && store.getUI().tool === 'pen' && !typing && !document.querySelector('dialog[open]')) {
+    // While drawing with Pen, these keys act on the bundle in progress.
+    const undoKey = mod && !e.shiftKey && (e.key === 'z' || e.key === 'Z');
+    const handled = undoKey || (!mod && ['Enter', 'Escape', 'Backspace', 'Delete'].includes(e.key));
+    if (handled) {
+      e.preventDefault();
+      if (e.key === 'Enter') finishPen();
+      else if (e.key === 'Escape') cancelPen();
+      else undoPenPoint();
+      return;
+    }
+  }
+
   if (mod && !typing && (e.key === 'z' || e.key === 'Z')) {
     e.preventDefault();
     e.shiftKey ? store.redo() : store.undo();
@@ -859,6 +1022,8 @@ function onKeyDown(e) {
     setTool('select');
   } else if (key === 'p' && !e.altKey) {
     setTool('pen');
+  } else if (key === 'a' && !e.altKey) {
+    setTool('point');
   } else if (key === 'm' && !e.altKey) {
     setMandrelTool(ui.tool !== 'mandrel');
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && m) {
@@ -924,6 +1089,9 @@ export function initEditor() {
   stage.addEventListener('pointermove', onPointerMove);
   stage.addEventListener('pointerup', onPointerUp);
   stage.addEventListener('pointercancel', onPointerUp);
+  stage.addEventListener('pointerleave', () => {
+    if (pen?.cursor) { pen.cursor = null; renderStage(); }
+  });
   document.addEventListener('keydown', onKeyDown);
   new ResizeObserver(() => renderOverlay()).observe(stage);
   store.subscribe(({ designChanged }) => (designChanged ? renderStage() : renderOverlay()));

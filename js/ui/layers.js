@@ -6,6 +6,13 @@ import { isAimed } from '../state.js';
 import { randomBundle, ensureVanishingPoint } from '../random.js';
 import { randomOptions } from './randomize.js';
 import { $, bundleLabel } from './common.js';
+import { setNewBundleSource } from '../editor.js';
+
+/** A new bundle with the Randomize settings: from Layers' + button, or as the Pen tool's style. */
+function newBundle() {
+  const d = store.getDesign();
+  return randomBundle(d.canvas.width, d.canvas.height, { ...randomOptions(), knockout: true });
+}
 
 const GRIP = '<svg class="grip" viewBox="0 0 10 16" aria-hidden="true"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg>';
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -154,6 +161,7 @@ function render(design, ui, force = false) {
 }
 
 export function initLayers() {
+  setNewBundleSource(newBundle);
   const list = $('bundle-list');
 
   list.addEventListener('click', (e) => {
@@ -235,8 +243,7 @@ export function initLayers() {
   });
 
   $('bundle-add').addEventListener('click', () => {
-    const d = store.getDesign();
-    const nb = randomBundle(d.canvas.width, d.canvas.height, { ...randomOptions(), knockout: true });
+    const nb = newBundle();
     store.update((dd) => { dd.bundles.push(nb); ensureVanishingPoint(dd); });
     store.setUI({ bundleId: nb.id, pointIndex: null, mandrelId: null });
   });
