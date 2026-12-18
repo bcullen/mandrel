@@ -5,6 +5,8 @@ import { downloadSVG, copySVG } from '../export.js';
 import { $ } from './common.js';
 import { initMenu } from './menus.js';
 import { initDesigns, saveDesign } from './designs.js';
+import { initRandomizePane } from './randomize.js';
+import { initTheme } from './theme.js';
 
 function openShortcuts() {
   const dlg = $('keys-dialog');
@@ -18,6 +20,8 @@ export function initTopbar() {
   initMenu($('designs-btn'), $('designs-menu'));
   initMenu($('export-btn'), $('export-menu'));
   initDesigns();
+  initRandomizePane();
+  initTheme();
 
   $('download').addEventListener('click', () => downloadSVG(store.getDesign()));
   $('copy').addEventListener('click', () => copySVG(store.getDesign()));

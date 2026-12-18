@@ -8,6 +8,15 @@
   <title>Mandrel — Retro Line SVG Generator</title>
   <meta name="description" content="Generate retro parallel-line SVG artwork in the browser.">
   <link rel="stylesheet" href="css/styles.css">
+  <!-- Set the theme before first paint: a saved choice, else the system setting. -->
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('mandrel:theme'); } catch (e) {}
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
 </head>
 <body>
   <div class="app">
@@ -42,6 +51,12 @@
         <span class="label">Randomize all</span>
       </button>
       <div class="menu-wrap">
+        <button id="random-settings-btn" class="btn icon" title="Randomize settings" aria-label="Randomize settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="random-pane">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+        </button>
+        <div id="random-pane" class="menu right rnd-pane" role="dialog" aria-label="Randomize settings" hidden></div>
+      </div>
+      <div class="menu-wrap">
         <button id="export-btn" class="btn primary" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
           Export
@@ -58,14 +73,17 @@
     <!-- Tool rail: how clicks on the canvas behave, plus transforms of the selected bundle. -->
     <nav class="rail" aria-label="Tools">
       <button class="tool" data-tool="select" aria-pressed="true" title="Select (V)" aria-label="Select tool (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.2 1.6L10 19z"/></svg></button>
-      <button class="tool" data-tool="pen" aria-pressed="false" title="Pen: click a bundle to add a turn (P)" aria-label="Pen tool (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+      <button class="tool" data-tool="pen" aria-pressed="false" title="Pen: click points to draw a new bundle (P)" aria-label="Pen tool (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+      <button class="tool" data-tool="point" aria-pressed="false" title="Point: click a bundle to add a turn (A)" aria-label="Point tool (A)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg></button>
       <button class="tool" data-tool="mandrel" aria-pressed="false" title="Mandrel: draw a circle to bend round (M)" aria-label="Mandrel tool (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="3.5"/><path d="M4 21v-7a8 8 0 0 1 16 0v7"/></svg></button>
+      <button class="tool" data-tool="hand" aria-pressed="false" title="Hand: drag to move all bundles as one (H)" aria-label="Hand tool (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg></button>
       <span class="rail-sep" aria-hidden="true"></span>
       <button class="tool" data-action="flip-h" title="Flip horizontally" aria-label="Flip horizontally"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6 3 18h6z"/><path d="M15 6l6 12h-6z"/></svg></button>
       <button class="tool" data-action="flip-v" title="Flip vertically" aria-label="Flip vertically"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" stroke-dasharray="2 2"/><path d="M6 9 18 3v6z"/><path d="M6 15l12 6v-6z"/></svg></button>
       <button class="tool" data-action="rotate-ccw" title="Rotate −15°" aria-label="Rotate 15 degrees counterclockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 17"/></svg></button>
       <button class="tool" data-action="rotate-cw" title="Rotate +15°" aria-label="Rotate 15 degrees clockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6"/><path d="M19.5 10A8 8 0 1 0 18 17"/></svg></button>
       <span class="rail-fill" aria-hidden="true"></span>
+      <button class="tool" id="theme-btn" title="Switch to dark mode" aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
       <button class="tool" id="shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14"/><path d="M12 17.5v.01"/></svg></button>
     </nav>
 
@@ -344,9 +362,12 @@
     </div>
     <dl class="keys">
       <dt><kbd>V</kbd></dt><dd>Select tool: click to select, drag a bundle to move it</dd>
-      <dt><kbd>P</kbd></dt><dd>Pen tool: click a bundle to add a turn (drag to bend it)</dd>
+      <dt><kbd>P</kbd></dt><dd>Pen tool: click to place points and draw a new bundle; double-click, click the last point, or <kbd>Enter</kbd> to finish. <kbd>⌫</kbd> removes the last point, <kbd>Esc</kbd> cancels</dd>
+      <dt><kbd>A</kbd></dt><dd>Point tool: click a bundle to add a turn (drag to bend it)</dd>
       <dt><kbd>Double-click</kbd></dt><dd>With Select: add a turn to the selected bundle</dd>
       <dt><kbd>M</kbd></dt><dd>Mandrel tool: click to place, drag outward to size</dd>
+      <dt><kbd>H</kbd></dt><dd>Hand tool: drag anywhere to move all bundles, mandrels and the vanishing point as one (<kbd>Shift</kbd> keeps it horizontal or vertical)</dd>
+      <dt><kbd>Space</kbd></dt><dd>Hold for the Hand tool; let go to go back to the tool you had</dd>
       <dt><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo</dd>
       <dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Redo</dd>
       <dt><kbd>⌘</kbd><kbd>S</kbd></dt><dd>Save the design</dd>

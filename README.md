@@ -9,7 +9,7 @@ https://bcullen.github.io/mandrel/
 - Starts from a random design (3–6 lines per bundle, curated retro palettes).
 - The screen has four parts:
   - **Top bar**, for the design as a whole: the Designs menu (Save, Save as, Open saved designs), undo and redo, the canvas size (click it to see the canvas's settings), **Randomize all**, and **Export**.
-  - **Tool rail**, left of the canvas: the **Select** (V), **Pen** (P) and **Mandrel** (M) tools, then flip and rotate for the selected bundle, and **?** for the keyboard shortcuts.
+  - **Tool rail**, left of the canvas: the **Select** (V), **Pen** (P), **Point** (A), **Mandrel** (M) and **Hand** (H) tools, then flip and rotate for the selected bundle, and **?** for the keyboard shortcuts.
   - **Status bar**, under the canvas: the tool, a short hint for what's selected, and the keys that apply right now.
   - **Sidebar**: **Layers** on top, then the settings for whatever is selected (a bundle, its selected turn, a mandrel, the vanishing point, or, with nothing selected, the canvas). Its groups (Lines, Colors, Perspective, Options) open and close, and remember how you left them.
 - Canvas size presets, background color or a transparent background.
@@ -17,7 +17,9 @@ https://bcullen.github.io/mandrel/
 - For each bundle: line count, stroke width, spacing, line ends, and per-line colors. Each slider has a number box beside it that takes exact values, including ones past the slider's end. Click a palette to apply it; reverse and shuffle the colors, or click a line's swatch to change it. **Save as palette** stores the bundle's colors (and the background) as a named palette in the browser; saved palettes join the grid and can be deleted from there.
 - Path editing:
   - With **Select**, click a bundle to select it and drag it to move it. **Double-click** the selected bundle to add a turn.
-  - With **Pen**, click a bundle to add a turn there. Drag while clicking to bend it straight away.
+  - With **Pen**, click to place points and draw a new bundle, previewed as you go. Double-click, click the last point again, or press **Enter** to finish; **Backspace** removes the last point and **Esc** cancels. The new bundle takes its style from the Randomize settings.
+  - With **Point**, click a bundle to add a turn there. Drag while clicking to bend it straight away.
+  - With **Hand**, drag anywhere on the canvas to move all the bundles as one, along with the mandrels and the vanishing point, so wraps and perspective widths don't change. **Shift** keeps the move horizontal or vertical; **Alt** snaps to the grid. Hold **Space** to use the Hand from any tool, even mid-way through drawing with Pen; let go to go back.
   - Drag a handle to move it. **Shift** snaps to 45° and **Alt/Option** snaps to a 20px grid.
   - Set each turn to **Rounded** (with an inner-radius control) or **Angled**.
   - **Inner radius at line edge** (per bundle) measures the inner radius on the inside edge of the innermost line instead of its center, so the curve inside the bend matches the radius you set rather than collapsing to a sharp corner when the radius is smaller than half the stroke width.

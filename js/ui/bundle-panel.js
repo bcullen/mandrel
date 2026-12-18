@@ -3,7 +3,8 @@
 import * as store from '../state.js';
 import { isAimed } from '../state.js';
 import { pointScale } from '../render.js';
-import { randomBundle, uid } from '../random.js';
+import { randomBundle, ensureVanishingPoint, uid } from '../random.js';
+import { randomOptions } from './randomize.js';
 import { toast } from '../export.js';
 import { extendColors } from '../palettes.js';
 import { allPalettes } from './colors.js';
@@ -48,9 +49,14 @@ export function initBundlePanel() {
   });
   $('bundle-random').addEventListener('click', () => {
     const d = store.getDesign();
-    editBundle((b) => {
-      const nb = randomBundle(d.canvas.width, d.canvas.height, undefined, { knockout: b.knockout });
-      Object.assign(b, { ...nb, id: b.id });
+    editBundle((b, dd) => {
+      const nb = randomBundle(d.canvas.width, d.canvas.height, { ...randomOptions(), knockout: b.knockout });
+      // Replace every property but its identity, so perspective settings the new bundle doesn't
+      // have don't linger.
+      const { id, name, hidden } = b;
+      for (const k of Object.keys(b)) delete b[k];
+      Object.assign(b, nb, { id }, name ? { name } : {}, hidden ? { hidden } : {});
+      ensureVanishingPoint(dd);
     });
   });
 
