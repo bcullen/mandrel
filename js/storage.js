@@ -1,5 +1,6 @@
 // localStorage persistence: debounced autosave plus named presets.
 import { sanitizeDesign } from './state.js';
+import { sanitizeRandomSettings } from './random.js';
 
 const AUTOSAVE_KEY = 'mandrel:autosave';
 const PRESETS_KEY = 'mandrel:presets';
@@ -119,3 +120,9 @@ export function deletePalette(name) {
   delete all[name];
   return writeJSON(PALETTES_KEY, all);
 }
+
+// Randomize settings (see RANDOM_DEFAULTS in random.js).
+const RANDOM_KEY = 'mandrel:random';
+
+export const loadRandomSettings = () => sanitizeRandomSettings(readJSON(RANDOM_KEY));
+export const saveRandomSettings = (s) => writeJSON(RANDOM_KEY, s);

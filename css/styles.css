@@ -313,3 +313,16 @@ p.small { margin: 0; }
   .sidebar { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   .topbar .label, .brand h1 { display: none; }
 }
+
+/* Randomize settings pane */
+#random-settings-btn.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.rnd-pane { width: 340px; padding: 0; max-height: calc(100vh - 64px); overflow: hidden; background: var(--panel-2); }
+.rnd-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line-soft); background: #fff; }
+.rnd-head h2 { margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rnd-body { overflow-y: auto; min-height: 0; flex: 1; }
+.rnd-body .grp:first-child { border-top: 0; }
+.rnd-foot { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line-soft); background: #fff; }
+.rnd-range { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rnd-range .num { width: 62px; height: 26px; padding: 2px 6px; }
+.row.tight-gap { gap: 4px; }
+.rnd-pane .off { opacity: .45; }

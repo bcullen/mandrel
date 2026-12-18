@@ -3,7 +3,8 @@
 // F2) to rename it, and use the eye to hide a bundle from the canvas and the export.
 import * as store from '../state.js';
 import { isAimed } from '../state.js';
-import { randomBundle } from '../random.js';
+import { randomBundle, ensureVanishingPoint } from '../random.js';
+import { randomOptions } from './randomize.js';
 import { $, bundleLabel } from './common.js';
 
 const GRIP = '<svg class="grip" viewBox="0 0 10 16" aria-hidden="true"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg>';
@@ -235,8 +236,8 @@ export function initLayers() {
 
   $('bundle-add').addEventListener('click', () => {
     const d = store.getDesign();
-    const nb = randomBundle(d.canvas.width, d.canvas.height, undefined, { knockout: true });
-    store.update((dd) => dd.bundles.push(nb));
+    const nb = randomBundle(d.canvas.width, d.canvas.height, { ...randomOptions(), knockout: true });
+    store.update((dd) => { dd.bundles.push(nb); ensureVanishingPoint(dd); });
     store.setUI({ bundleId: nb.id, pointIndex: null, mandrelId: null });
   });
 }

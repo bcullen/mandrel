@@ -6,6 +6,7 @@ import { renderSVG } from '../render.js';
 import { toast } from '../export.js';
 import * as storage from '../storage.js';
 import { $ } from './common.js';
+import { randomOptions } from './randomize.js';
 
 const CURRENT_KEY = 'mandrel:current';
 let currentName = null;
@@ -159,8 +160,8 @@ function deleteDesign(name) {
 }
 
 function randomizeAll() {
-  const { width, height } = store.getDesign().canvas;
-  store.replace(randomDesign(width, height));
+  const { width, height, background } = store.getDesign().canvas;
+  store.replace(randomDesign(width, height, { ...randomOptions(), background }));
   markPristine();
   setCurrentName(null);
 }

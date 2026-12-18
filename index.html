@@ -42,6 +42,12 @@
         <span class="label">Randomize all</span>
       </button>
       <div class="menu-wrap">
+        <button id="random-settings-btn" class="btn icon" title="Randomize settings" aria-label="Randomize settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="random-pane">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+        </button>
+        <div id="random-pane" class="menu right rnd-pane" role="dialog" aria-label="Randomize settings" hidden></div>
+      </div>
+      <div class="menu-wrap">
         <button id="export-btn" class="btn primary" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
           Export
