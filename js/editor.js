@@ -1,4 +1,5 @@
-// Stage rendering and pointer interaction: select bundles, add/drag/delete turn points.
+// Stage rendering and pointer interaction: the tools (select, pen, mandrel), dragging bundles,
+// turns, mandrels and the vanishing point, keyboard shortcuts, and the status bar.
 import * as store from './state.js';
 import {
   MIN_SCALE, MAX_SCALE, isAimed, setPointScale, normalizeDesign, normalizeBundle, carryMandrels,
@@ -22,9 +23,15 @@ const WIDTH_HANDLE_GAP_PX = 12;
 let lastDiameter = 120;
 export const rememberDiameter = (d) => { if (d > 0) lastDiameter = d; };
 
-let stage, artDefs, ghost, art, overlay, hint, slideX, slideY, tools;
+/** Two presses on the same bundle within this long (and this close) make a double-click. */
+const DOUBLE_CLICK_MS = 400;
+const DOUBLE_CLICK_PX = 6;
+
+let stage, artDefs, ghost, art, overlay, rail;
 let drag = null;
 let dragSeq = 0;
+/** The last press on a bundle, to spot a double-click in the Select tool. */
+let lastPress = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -61,8 +68,6 @@ export function renderStage() {
   renderOverlay();
 }
 
-const SLIDER_GAP_PX = 8;
-
 /** Margin of the stage around the canvas, in canvas units. */
 const viewPad = (design) => Math.round(Math.max(design.canvas.width, design.canvas.height) * 0.12);
 
@@ -86,58 +91,19 @@ function blocked(b) {
 /** Explain why the last candidate checked with `blocked` was refused. */
 const warnBlocked = () => (lastBlock === 'wrap' ? warnWrap() : warnFold());
 
-/** Center of a bundle's turn-point bounding box. */
-const bundleCenter = (b) => boundsCenter(b.points);
-
-/** Show the X/Y sliders beside the canvas frame for the selected bundle, and sync their values. */
-function syncSliders() {
-  const b = store.selectedBundle();
-  // The toolbar stays visible (undo/redo); only its transform buttons need a selection.
-  slideX.hidden = slideY.hidden = !b;
-  for (const btn of tools.querySelectorAll('button[data-action]')) btn.hidden = !b;
-  const frame = $('canvas-frame').getBoundingClientRect();
-  const wrap = stage.parentElement.getBoundingClientRect();
-  const left = frame.left - wrap.left;
-  const top = frame.top - wrap.top;
-  Object.assign(tools.style, { top: `${top}px`, left: `${left + frame.width + SLIDER_GAP_PX}px` });
-  if (!b) return;
-  const { width: W, height: H } = store.getDesign().canvas;
-  // Extend each track by half a thumb at both ends so the thumb center lines up with canvas coordinates.
-  const thumb = slideX.offsetHeight;
-  Object.assign(slideX.style, {
-    left: `${left - thumb / 2}px`,
-    width: `${frame.width + thumb}px`,
-    top: `${top + frame.height + SLIDER_GAP_PX}px`,
-  });
-  Object.assign(slideY.style, {
-    top: `${top - thumb / 2}px`,
-    height: `${frame.height + thumb}px`,
-    left: `${left - SLIDER_GAP_PX - thumb}px`,
-  });
-  slideX.max = W;
-  slideY.max = H;
-  slideX.min = slideY.min = 0;
-  const c = bundleCenter(b);
-  const vx = String(Math.round(c.x));
-  const vy = String(Math.round(c.y));
-  if (slideX.value !== vx) slideX.value = vx;
-  if (slideY.value !== vy) slideY.value = vy;
+/** Show which tool is on, and enable the transforms only while a bundle is selected. */
+function syncRail() {
+  const ui = store.getUI();
+  for (const btn of rail.querySelectorAll('[data-tool]')) btn.setAttribute('aria-pressed', String(btn.dataset.tool === ui.tool));
+  const none = !store.selectedBundle();
+  for (const btn of rail.querySelectorAll('[data-action]')) btn.disabled = none;
+  stage.classList.toggle('drawing', ui.tool === 'mandrel');
+  stage.classList.toggle('tool-pen', ui.tool === 'pen');
 }
 
-/** Translate the selected bundle so its center lies at `value` on `axis`. */
-function onSlide(axis, value) {
-  const b = store.selectedBundle();
-  if (!b) return;
-  const delta = Number(value) - bundleCenter(b)[axis];
-  if (!delta) return;
-  store.update(
-    (d) => {
-      const bb = d.bundles.find((x) => x.id === b.id);
-      for (const p of bb.points) p[axis] += delta;
-      carryMandrels(d, bb, (c) => ({ ...c, [axis]: c[axis] + delta }));
-    },
-    { key: `slide-${axis}-${b.id}` },
-  );
+/** Switch the canvas tool: 'select', 'pen' or 'mandrel'. */
+export function setTool(tool) {
+  store.setUI({ tool, ...(tool === 'mandrel' ? { mandrelId: null } : {}) });
 }
 
 /** Flip or rotate the selected bundle about its center. */
@@ -169,6 +135,7 @@ function renderOverlay() {
   let html = mandrelsUnder(design, ui, upp);
 
   for (const b of design.bundles) {
+    if (b.hidden) continue;
     const geom = geometryFor(b);
     const d = offsetPathD(geom, 0);
     const cls = `hit${b.id === ui.bundleId ? ' selected' : ''}`;
@@ -184,7 +151,7 @@ function renderOverlay() {
   }
 
   const b = store.selectedBundle();
-  if (b) {
+  if (b && !b.hidden) {
     const line = b.points.map((p) => `${fmt(p.x)},${fmt(p.y)}`).join(' ');
     html += `<polyline class="spine" points="${line}" stroke-width="${fmt(1.5 * upp)}" stroke-dasharray="${fmt(6 * upp)} ${fmt(4 * upp)}"/>`;
     const r = 7 * upp;
@@ -226,32 +193,86 @@ function renderOverlay() {
     }
   }
   html += mandrelsOver(design, ui, upp);
-  html += vanishingPointMarker(design, upp);
+  html += vanishingPointMarker(design, upp, ui);
   overlay.innerHTML = html;
-  stage.classList.toggle('drawing', ui.tool === 'mandrel');
-  const toolBtn = $('mandrel-tool');
-  toolBtn.setAttribute('aria-pressed', String(ui.tool === 'mandrel'));
-  syncSliders();
+  syncRail();
+  renderStatus(design, ui, b);
+}
 
+/**
+ * The status bar under the canvas: the tool, one short hint for what you have selected, and the
+ * keys that apply right now. The full list is in the keyboard shortcuts dialog.
+ */
+function statusFor(design, ui, b) {
   const m = store.selectedMandrel();
   const target = dropTarget();
-  hint.textContent = ui.tool === 'mandrel'
-    ? 'Click to place a mandrel’s center and drag outward to size it (or just click for a ⌀' + Math.round(lastDiameter) + ' one). Shift: 10px steps · Alt: snap center to grid · Esc cancels.'
-    : drag?.mode === 'mandrel-new' || drag?.mode === 'mandrel-size'
-    ? `Diameter ${Math.round(m?.d ?? 0)} · Shift: 10px steps`
-    : target
-    ? 'Release to wrap the bundle round this mandrel.'
-    : m
-    ? `Mandrel ⌀${Math.round(m.d)}. Drag it to move, or the square on its rim to resize. ${b ? 'Drop a turn of the bundle on it (or use Wrap selected bundle) to bend the bundle round it.' : 'Select a bundle, then drop one of its turns on the mandrel to wrap it.'} Arrows nudge · Delete removes · Esc deselects`
-    : b && ui.pointIndex != null && b.points[ui.pointIndex]?.wrap
-    ? 'This turn is wrapped round a mandrel: drag it to move the mandrel, and the bend follows. Unwrap or change sides under Selected point.'
-    : !b
-    ? 'Click a bundle to select it.'
-    : isAimed(b, design) && ui.pointIndex == null
-      ? 'Widths follow the vanishing point: drag the crosshair, or move turns toward or away from it. Drag the bars beside a point to resize the whole bundle.'
-      : ui.pointIndex == null
-      ? `Click the bundle to add a turn (drag to bend it). Drag handles to move.${b.perspective ? ' Drag the bars beside a point to change its width.' : ''} Arrows nudge the bundle. Shift: snap 45°. Alt: snap to grid.`
-      : `Drag to move${design.mandrels.length ? ', or drop on a mandrel to wrap round it' : ''} · ${b.perspective ? 'Drag the bars to change the width (Shift: 5% steps) · ' : ''}Shift snaps 45° · Alt snaps to grid · Arrows nudge · Delete removes · Esc deselects`;
+  const sizing = drag?.mode === 'mandrel-new' || drag?.mode === 'mandrel-size';
+  if (ui.tool === 'mandrel' || sizing) {
+    return sizing
+      ? { hint: `Diameter ${Math.round(m?.d ?? 0)}`, keys: [['Shift', '10px steps']] }
+      : {
+        hint: `Click to place a mandrel’s center and drag outward to size it, or just click for a ⌀${Math.round(lastDiameter)} one.`,
+        keys: [['Shift', '10px steps'], ['Alt', 'snap center to grid'], ['Esc', 'cancel']],
+      };
+  }
+  if (target) return { hint: 'Release to wrap the bundle round this mandrel.', keys: [] };
+  if (ui.tool === 'pen') {
+    return {
+      hint: 'Click a bundle to add a turn there. Drag while clicking to bend it straight away.',
+      keys: [['Shift', 'snap 45°'], ['Alt', 'grid'], ['V', 'Select tool']],
+    };
+  }
+  if (m) {
+    return {
+      hint: 'Drag to move it, or drag the square on its rim to resize. Drop a bundle’s turn on it to wrap round it.',
+      keys: [['←↑→↓', 'nudge'], ['⌫', 'delete'], ['Esc', 'deselect']],
+    };
+  }
+  if (ui.vpSelected) return { hint: 'Drag the crosshair to move the vanishing point.', keys: [['Alt', 'grid'], ['Esc', 'deselect']] };
+  if (!b) {
+    return {
+      hint: 'Click a bundle or mandrel to select it.',
+      keys: [['P', 'add turns'], ['M', 'draw a mandrel'], ['?', 'all shortcuts']],
+    };
+  }
+  const p = ui.pointIndex != null ? b.points[ui.pointIndex] : null;
+  if (p?.wrap) {
+    return {
+      hint: 'This turn is wrapped round a mandrel: drag it to move the mandrel, and the bend follows.',
+      keys: [['←↑→↓', 'nudge'], ['⌫', 'delete wrap'], ['Esc', 'deselect']],
+    };
+  }
+  if (p) {
+    return {
+      hint: `Drag to move this turn${design.mandrels.length ? ', or drop it on a mandrel to wrap round it' : ''}.${b.perspective ? ' Drag the bars beside it to change its width.' : ''}`,
+      keys: [['Shift', 'snap 45°'], ['Alt', 'grid'], ['←↑→↓', 'nudge'], ['⌫', 'delete'], ['Esc', 'deselect']],
+    };
+  }
+  if (b.hidden) return { hint: 'This bundle is hidden. Show it from Layers to edit it on the canvas.', keys: [['Esc', 'deselect']] };
+  return {
+    hint: isAimed(b, design)
+      ? 'Widths follow the vanishing point: drag the crosshair, or move turns toward or away from it.'
+      : 'Drag the bundle to move it, or a handle to move a turn.',
+    keys: [['Double-click', 'add a turn'], ['←↑→↓', 'nudge (Shift ×10)'], ['Esc', 'deselect']],
+  };
+}
+
+const TOOL_NAMES = { select: 'Select', pen: 'Pen', mandrel: 'Mandrel' };
+
+function renderStatus(design, ui, b) {
+  const { hint, keys } = statusFor(design, ui, b);
+  const mode = $('status-mode');
+  mode.textContent = TOOL_NAMES[ui.tool] || 'Select';
+  mode.className = `status-mode ${ui.tool}`;
+  $('status-hint').textContent = hint;
+  const el = $('status-keys');
+  el.replaceChildren(...keys.map(([k, t]) => {
+    const span = document.createElement('span');
+    const kbd = document.createElement('kbd');
+    kbd.textContent = k;
+    span.append(kbd, t);
+    return span;
+  }));
 }
 
 /** The mandrel a dragged turn would wrap round if dropped now: one whose circle contains it. */
@@ -316,9 +337,9 @@ function mandrelsOver(design, ui, upp) {
  * The shared vanishing point, while some bundle is aimed at it. When it lies outside the stage it is
  * pinned to the stage's edge (hollow) so it can still be grabbed and dragged back into view.
  */
-function vanishingPointMarker(design, upp) {
+function vanishingPointMarker(design, upp, ui) {
   const { vp } = design;
-  if (!vp || !design.bundles.some((b) => isAimed(b, design))) return '';
+  if (!vp || !(ui.vpSelected || design.bundles.some((b) => isAimed(b, design)))) return '';
   const pad = viewPad(design);
   const inset = 12 * upp;
   const c = {
@@ -328,7 +349,7 @@ function vanishingPointMarker(design, upp) {
   const off = c.x !== vp.x || c.y !== vp.y;
   const r = 9 * upp;
   const arm = 14 * upp;
-  return `<g class="vp${off ? ' off' : ''}" data-vp="1" stroke-width="${fmt(1.5 * upp)}">` +
+  return `<g class="vp${off ? ' off' : ''}${ui.vpSelected ? ' selected' : ''}" data-vp="1" stroke-width="${fmt(1.5 * upp)}">` +
     `<title>Vanishing point (${Math.round(vp.x)}, ${Math.round(vp.y)})${off ? ', outside the view' : ''}. Drag to move it.</title>` +
     `<circle cx="${fmt(c.x)}" cy="${fmt(c.y)}" r="${fmt(r)}"/>` +
     `<path d="M${fmt(c.x - arm)} ${fmt(c.y)}H${fmt(c.x + arm)}M${fmt(c.x)} ${fmt(c.y - arm)}V${fmt(c.y + arm)}"/>` +
@@ -404,40 +425,84 @@ function onPointerDown(e) {
     startDrag(e, index, false);
   } else if (hit) {
     const id = hit.dataset.hit;
-    if (id === ui.bundleId) {
-      const b = store.selectedBundle();
-      const near = nearestPointOnPolyline(b.points, p);
-      const index = near.index + 1;
-      const [p0, p1] = [b.points[near.index], b.points[index]];
-      if (p0.wrap && p1.wrap && p0.wrap.m === p1.wrap.m) {
-        // Inside a wrap: select it rather than add a turn to it.
-        store.setUI({ pointIndex: near.index, mandrelId: null });
-        return;
-      }
-      store.update((d) => {
-        const bb = d.bundles.find((x) => x.id === id);
-        // Keep the width where the turn is added, so the bundle doesn't change shape.
-        const s0 = pointScale(bb.points[near.index]);
-        const s1 = pointScale(bb.points[near.index + 1]);
-        bb.points.splice(index, 0, {
-          x: Math.round(near.point.x),
-          y: Math.round(near.point.y),
-          corner: { type: 'round', radius: defaultRadius(bb, index) },
-          scale: Math.round((s0 + (s1 - s0) * near.t) * 100) / 100,
-        });
-      });
-      store.setUI({ pointIndex: index, mandrelId: null });
-      startDrag(e, index, true);
+    const now = performance.now();
+    const double = lastPress && lastPress.id === id && id === ui.bundleId &&
+      now - lastPress.t < DOUBLE_CLICK_MS &&
+      Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < DOUBLE_CLICK_PX;
+    lastPress = double ? null : { id, t: now, x: e.clientX, y: e.clientY };
+    if (ui.tool === 'pen' || double) {
+      // Pen: every click adds a turn. Select: a double-click on the selected bundle does.
+      if (id !== ui.bundleId) store.setUI({ bundleId: id, pointIndex: null, mandrelId: null });
+      addTurnAt(e, id, p);
     } else {
-      store.setUI({ bundleId: id, pointIndex: null, mandrelId: null });
+      // Select: pick the bundle, and a drag moves the whole of it.
+      if (id !== ui.bundleId || ui.pointIndex != null || ui.mandrelId != null) {
+        store.setUI({ bundleId: id, pointIndex: null, mandrelId: null });
+      }
+      startDrag(e, null, false, 'bundle');
+      drag.last = p;
+      drag.bundleId = id;
     }
   } else if (ui.mandrelId != null) {
     store.setUI({ mandrelId: null });
+  } else if (ui.vpSelected) {
+    store.setUI({ vpSelected: false });
   } else if (ui.pointIndex != null) {
     store.setUI({ pointIndex: null });
   } else {
     store.setUI({ bundleId: null, pointIndex: null });
   }
+}
+
+/** Add a turn to bundle `id` at the spot on it nearest `p`, and start dragging it (to bend straight away). */
+function addTurnAt(e, id, p) {
+  const b = store.getDesign().bundles.find((x) => x.id === id);
+  const near = nearestPointOnPolyline(b.points, p);
+  const index = near.index + 1;
+  const [p0, p1] = [b.points[near.index], b.points[index]];
+  if (p0.wrap && p1.wrap && p0.wrap.m === p1.wrap.m) {
+    // Inside a wrap: select it rather than add a turn to it.
+    store.setUI({ pointIndex: near.index, mandrelId: null });
+    return;
+  }
+  store.update((d) => {
+    const bb = d.bundles.find((x) => x.id === id);
+    // Keep the width where the turn is added, so the bundle doesn't change shape.
+    const s0 = pointScale(bb.points[near.index]);
+    const s1 = pointScale(bb.points[near.index + 1]);
+    bb.points.splice(index, 0, {
+      x: Math.round(near.point.x),
+      y: Math.round(near.point.y),
+      corner: { type: 'round', radius: defaultRadius(bb, index) },
+      scale: Math.round((s0 + (s1 - s0) * near.t) * 100) / 100,
+    });
+  });
+  store.setUI({ pointIndex: index, mandrelId: null });
+  startDrag(e, index, true);
+}
+
+/** Select tool: drag the whole bundle. Its mandrels come along, as with the arrow keys. */
+function dragBundle(e) {
+  const p = toSVG(e);
+  let delta = sub(p, drag.last);
+  if (e.altKey) {
+    // Snap the bundle's first point to the grid.
+    const b = store.getDesign().bundles.find((x) => x.id === drag.bundleId);
+    if (!b) return;
+    const q = add(b.points[0], delta);
+    delta = sub({ x: Math.round(q.x / GRID) * GRID, y: Math.round(q.y / GRID) * GRID }, b.points[0]);
+  }
+  const dx = Math.round(delta.x * 10) / 10;
+  const dy = Math.round(delta.y * 10) / 10;
+  if (!dx && !dy) return;
+  const first = !drag.moved;
+  drag.moved = true;
+  drag.last = add(drag.last, { x: dx, y: dy });
+  store.update((d) => {
+    const bb = d.bundles.find((x) => x.id === drag.bundleId);
+    for (const q of bb.points) { q.x += dx; q.y += dy; }
+    carryMandrels(d, bb, (c) => ({ x: c.x + dx, y: c.y + dy }));
+  }, { history: first, key: drag.key });
 }
 
 const FOLD_MESSAGE = 'That would fold the lines over themselves';
@@ -584,6 +649,10 @@ function onPointerMove(e) {
     dragMandrel(e);
     return;
   }
+  if (drag.mode === 'bundle') {
+    dragBundle(e);
+    return;
+  }
   const b = store.selectedBundle();
   if (!b) return;
   if (drag.mode === 'width') {
@@ -653,7 +722,10 @@ function onPointerUp(e) {
   const done = drag;
   drag = null;
   if (done.mode === 'mandrel-new') {
-    store.setUI({ tool: null });
+    store.setUI({ tool: 'select' });
+  } else if (done.mode === 'vp' && !done.moved) {
+    // A click (not a drag) on the crosshair selects the vanishing point.
+    store.setUI({ vpSelected: true, mandrelId: null, pointIndex: null });
   } else if (target) {
     // Merged into the drag's undo step.
     wrapPoint(store.getUI().bundleId, done.index, target.id, { history: false, key: done.key });
@@ -733,7 +805,7 @@ export function deleteSelectedMandrel() {
 }
 
 export function setMandrelTool(on) {
-  store.setUI({ tool: on ? 'mandrel' : null, ...(on ? { mandrelId: null } : {}) });
+  setTool(on ? 'mandrel' : 'select');
 }
 
 export function deleteSelectedPoint() {
@@ -769,17 +841,25 @@ function onKeyDown(e) {
     store.redo();
     return;
   }
-  if (typing || mod) return;
+  // Open dialogs and menus handle their own keys.
+  if (typing || mod || document.querySelector('dialog[open]') || e.defaultPrevented) return;
+  if (t instanceof HTMLElement && t.closest('[role="menu"]')) return;
 
   const ui = store.getUI();
   const b = store.selectedBundle();
   const m = store.selectedMandrel();
   const wrappedPoint = b && ui.pointIndex != null ? b.points[ui.pointIndex]?.wrap : null;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.key === 'Escape') {
-    if (ui.tool) store.setUI({ tool: null });
+    if (ui.tool !== 'select') setTool('select');
     else if (m) store.setUI({ mandrelId: null });
+    else if (ui.vpSelected) store.setUI({ vpSelected: false });
     else store.setUI(ui.pointIndex != null ? { pointIndex: null } : { bundleId: null });
-  } else if ((e.key === 'm' || e.key === 'M') && !e.altKey) {
+  } else if (key === 'v' && !e.altKey) {
+    setTool('select');
+  } else if (key === 'p' && !e.altKey) {
+    setTool('pen');
+  } else if (key === 'm' && !e.altKey) {
     setMandrelTool(ui.tool !== 'mandrel');
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && m) {
     e.preventDefault();
@@ -832,18 +912,14 @@ export function initEditor() {
   ghost = $('ghost');
   art = $('art');
   overlay = $('overlay');
-  hint = $('hint');
-  slideX = $('slide-x');
-  slideY = $('slide-y');
-  tools = $('stage-tools');
-  tools.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-action]');
-    if (btn) transformBundle(btn.dataset.action);
+  rail = document.querySelector('.rail');
+  rail.addEventListener('click', (e) => {
+    const action = e.target.closest('button[data-action]');
+    if (action) transformBundle(action.dataset.action);
+    const tool = e.target.closest('button[data-tool]');
+    if (tool) setTool(tool.dataset.tool);
   });
-  $('mandrel-tool').addEventListener('click', () => setMandrelTool(store.getUI().tool !== 'mandrel'));
   store.setWrapErrorHandler(warnWrap);
-  slideX.addEventListener('input', () => onSlide('x', slideX.value));
-  slideY.addEventListener('input', () => onSlide('y', slideY.value));
   stage.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointermove', onPointerMove);
   stage.addEventListener('pointerup', onPointerUp);

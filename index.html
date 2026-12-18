@@ -10,232 +10,298 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <main class="app">
-    <section class="stage-wrap" aria-label="Canvas">
-      <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Design preview">
-        <defs>
-          <pattern id="checker" width="20" height="20" patternUnits="userSpaceOnUse">
-            <rect width="20" height="20" fill="#ffffff"/>
-            <rect width="10" height="10" fill="#e3e3e3"/>
-            <rect x="10" y="10" width="10" height="10" fill="#e3e3e3"/>
-          </pattern>
-          <clipPath id="canvas-clip"><rect id="clip-rect" x="0" y="0" width="1600" height="900"/></clipPath>
-        </defs>
-        <rect id="canvas-under" x="0" y="0" width="1600" height="900" fill="url(#checker)"/>
-        <g id="art-defs"></g>
-        <g id="ghost" opacity="0.16" pointer-events="none"></g>
-        <g id="art" clip-path="url(#canvas-clip)" pointer-events="none"></g>
-        <rect id="canvas-frame" x="0" y="0" width="1600" height="900" fill="none" pointer-events="none"/>
-        <g id="overlay"></g>
-      </svg>
-      <input id="slide-x" class="pos-slider x" type="range" step="1" aria-label="Bundle X position (center)" title="Bundle X position" hidden>
-      <input id="slide-y" class="pos-slider y" type="range" step="1" aria-label="Bundle Y position (center)" title="Bundle Y position" hidden>
-      <div id="stage-tools" class="stage-tools" role="toolbar" aria-label="Edit tools" aria-orientation="vertical">
-        <button id="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-        <button id="redo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
-        <button id="mandrel-tool" aria-pressed="false" title="Draw a mandrel (M)" aria-label="Draw a mandrel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="3.5"/><path d="M4 21v-7a8 8 0 0 1 16 0v7"/></svg></button>
-        <button data-action="flip-h" title="Flip horizontally" aria-label="Flip horizontally"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6 3 18h6z"/><path d="M15 6l6 12h-6z"/></svg></button>
-        <button data-action="flip-v" title="Flip vertically" aria-label="Flip vertically"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" stroke-dasharray="2 2"/><path d="M6 9 18 3v6z"/><path d="M6 15l12 6v-6z"/></svg></button>
-        <button data-action="rotate-ccw" title="Rotate −15°" aria-label="Rotate 15 degrees counterclockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 17"/></svg></button>
-        <button data-action="rotate-cw" title="Rotate +15°" aria-label="Rotate 15 degrees clockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6"/><path d="M19.5 10A8 8 0 1 0 18 17"/></svg></button>
+  <div class="app">
+    <!-- Top bar: the design as a whole (file, history, canvas, export). -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="favicon.svg" width="22" height="22" alt="">
+        <h1>Mandrel</h1>
       </div>
-      <p class="hint" id="hint"></p>
-     <!-- <p class="madeby"><a href="https://brendancullen.com">Brendan made this</a></p> -->
+      <div class="menu-wrap">
+        <button id="designs-btn" class="btn ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="designs-menu" title="Save and open designs">
+          <span id="design-name">Untitled</span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="designs-menu" class="menu" role="menu" aria-label="Design" hidden>
+          <button role="menuitem" id="design-save">Save<kbd>⌘S</kbd></button>
+          <button role="menuitem" id="design-save-as">Save as…</button>
+          <button role="menuitem" id="design-open">Open saved designs…</button>
+          <p class="menu-note">Your current design is also autosaved in this browser.</p>
+        </div>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      <button id="undo" class="btn ghost icon" title="Undo (⌘Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button id="redo" class="btn ghost icon" title="Redo (⇧⌘Z)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+      <span class="spacer"></span>
+      <button id="canvas-chip" class="btn ghost" title="Canvas size and background">
+        <span id="canvas-chip-swatch" class="chip-swatch" aria-hidden="true"></span>
+        <span id="canvas-chip-size">1600 × 900</span>
+      </button>
+      <button id="randomize-all" class="btn" title="Replace everything with a new random design" aria-label="Randomize all">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path class="dots" d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01"/></svg>
+        <span class="label">Randomize all</span>
+      </button>
+      <div class="menu-wrap">
+        <button id="export-btn" class="btn primary" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+          Export
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="export-menu" class="menu right" role="menu" aria-label="Export" hidden>
+          <button role="menuitem" id="download">Download SVG</button>
+          <button role="menuitem" id="copy">Copy SVG code</button>
+          <p class="menu-note">Mandrels are guides and aren’t exported. Hidden bundles are left out.</p>
+        </div>
+      </div>
+    </header>
+
+    <!-- Tool rail: how clicks on the canvas behave, plus transforms of the selected bundle. -->
+    <nav class="rail" aria-label="Tools">
+      <button class="tool" data-tool="select" aria-pressed="true" title="Select (V)" aria-label="Select tool (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.2 1.6L10 19z"/></svg></button>
+      <button class="tool" data-tool="pen" aria-pressed="false" title="Pen: click a bundle to add a turn (P)" aria-label="Pen tool (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+      <button class="tool" data-tool="mandrel" aria-pressed="false" title="Mandrel: draw a circle to bend round (M)" aria-label="Mandrel tool (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="3.5"/><path d="M4 21v-7a8 8 0 0 1 16 0v7"/></svg></button>
+      <span class="rail-sep" aria-hidden="true"></span>
+      <button class="tool" data-action="flip-h" title="Flip horizontally" aria-label="Flip horizontally"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6 3 18h6z"/><path d="M15 6l6 12h-6z"/></svg></button>
+      <button class="tool" data-action="flip-v" title="Flip vertically" aria-label="Flip vertically"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" stroke-dasharray="2 2"/><path d="M6 9 18 3v6z"/><path d="M6 15l12 6v-6z"/></svg></button>
+      <button class="tool" data-action="rotate-ccw" title="Rotate −15°" aria-label="Rotate 15 degrees counterclockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 17"/></svg></button>
+      <button class="tool" data-action="rotate-cw" title="Rotate +15°" aria-label="Rotate 15 degrees clockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6"/><path d="M19.5 10A8 8 0 1 0 18 17"/></svg></button>
+      <span class="rail-fill" aria-hidden="true"></span>
+      <button class="tool" id="shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14"/><path d="M12 17.5v.01"/></svg></button>
+    </nav>
+
+    <section class="stage-wrap" aria-label="Canvas">
+      <div class="stage-box">
+        <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Design preview">
+          <defs>
+            <pattern id="checker" width="20" height="20" patternUnits="userSpaceOnUse">
+              <rect width="20" height="20" fill="#ffffff"/>
+              <rect width="10" height="10" fill="#e3e3e3"/>
+              <rect x="10" y="10" width="10" height="10" fill="#e3e3e3"/>
+            </pattern>
+            <clipPath id="canvas-clip"><rect id="clip-rect" x="0" y="0" width="1600" height="900"/></clipPath>
+          </defs>
+          <rect id="canvas-under" x="0" y="0" width="1600" height="900" fill="url(#checker)"/>
+          <g id="art-defs"></g>
+          <g id="ghost" opacity="0.16" pointer-events="none"></g>
+          <g id="art" clip-path="url(#canvas-clip)" pointer-events="none"></g>
+          <rect id="canvas-frame" x="0" y="0" width="1600" height="900" fill="none" pointer-events="none"/>
+          <g id="overlay"></g>
+        </svg>
+      </div>
+      <div class="status" aria-live="polite">
+        <span id="status-mode" class="status-mode">Select</span>
+        <span id="status-hint" class="status-hint"></span>
+        <span id="status-keys" class="status-keys"></span>
+      </div>
     </section>
 
-    <aside class="sidebar">
-      <header class="brand">
-        <h1>Mandrel</h1>
-        <div class="row tight">
-          <button id="randomize-all" class="primary">Randomize all</button>
+    <aside class="sidebar" aria-label="Layers and properties">
+      <section class="layers" aria-labelledby="layers-title">
+        <div class="section-head">
+          <h2 id="layers-title">Layers</h2>
+          <button id="bundle-add" class="mini" title="Add a bundle" aria-label="Add a bundle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
-      </header>
+        <ul id="bundle-list" class="layer-list" aria-label="Bundles, topmost first"></ul>
+        <h3 class="subhead">Guides</h3>
+        <ul id="guide-list" class="layer-list" aria-label="Guides"></ul>
+      </section>
 
-      <details open>
-        <summary>Canvas</summary>
-        <label class="field">Size
-          <select id="canvas-preset">
-            <option value="1600x900">16:9 — 1600 × 900</option>
-            <option value="1600x800">2:1 — 1600 × 800</option>
-            <option value="1200x1200">1:1 — 1200 × 1200</option>
-            <option value="1200x1500">4:5 — 1200 × 1500</option>
-            <option value="900x1600">9:16 — 900 × 1600</option>
-            <option value="custom">Custom</option>
-          </select>
-        </label>
-        <div class="row">
-          <label class="field">W <input id="canvas-w" type="number" min="50" max="8000" step="1"></label>
-          <label class="field">H <input id="canvas-h" type="number" min="50" max="8000" step="1"></label>
-        </div>
-        <div class="row">
-          <label class="field grow">Background
-            <span class="color-pair">
-              <input id="bg-color" type="color">
-              <input id="bg-hex" type="text" maxlength="7" spellcheck="false" aria-label="Background hex">
-            </span>
-          </label>
-          <label class="check"><input id="bg-transparent" type="checkbox"> Transparent</label>
-        </div>
-      </details>
-
-      <details open>
-        <summary>Bundles</summary>
-        <ul id="bundle-list" class="bundle-list"></ul>
-        <div class="row wrap">
-          <button id="bundle-add">Add</button>
-          <button id="bundle-dup">Duplicate</button>
-          <button id="bundle-del">Delete</button>
-          <button id="bundle-up" title="Move up (draw later)">▲</button>
-          <button id="bundle-down" title="Move down (draw earlier)">▼</button>
-          <button id="bundle-random">Randomize</button>
-        </div>
-      </details>
-
-      <details open id="bundle-panel">
-        <summary>Selected bundle</summary>
-        <div id="bundle-empty" class="muted">Select a bundle on the canvas or in the list.</div>
-        <div id="bundle-controls">
-          <div class="row" title="Position of the bundle’s path (top-left of its turn points). Arrow keys nudge it; Shift for 10px.">
-            <label class="field">X <input id="bx" type="number" step="1"></label>
-            <label class="field">Y <input id="by" type="number" step="1"></label>
+      <section class="inspector" aria-labelledby="inspector-title">
+        <div class="inspector-head">
+          <h2 id="inspector-title">Canvas</h2>
+          <div id="bundle-actions" class="head-actions">
+            <button id="bundle-dup" class="mini" title="Duplicate" aria-label="Duplicate bundle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+            <button id="bundle-random" class="mini" title="Randomize this bundle" aria-label="Randomize bundle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path class="dots" d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/></svg></button>
+            <button id="bundle-del" class="mini" title="Delete" aria-label="Delete bundle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
           </div>
-          <label class="field">Lines <output id="lines-out"></output>
-            <input id="lines" type="range" min="1" max="8" step="1">
-          </label>
-          <label class="field">Stroke width <output id="sw-out"></output>
-            <input id="sw" type="range" min="1" max="160" step="1">
-          </label>
-          <label class="field">Spacing <output id="sp-out"></output>
-            <input id="sp" type="range" min="0" max="160" step="1">
+        </div>
+
+        <!-- Nothing selected: the canvas. -->
+        <div id="panel-canvas" class="panel">
+          <label class="field">Size
+            <select id="canvas-preset">
+              <option value="1600x900">16:9 — 1600 × 900</option>
+              <option value="1600x800">2:1 — 1600 × 800</option>
+              <option value="1200x1200">1:1 — 1200 × 1200</option>
+              <option value="1200x1500">4:5 — 1200 × 1500</option>
+              <option value="900x1600">9:16 — 900 × 1600</option>
+              <option value="custom">Custom</option>
+            </select>
           </label>
           <div class="row">
-            <label class="field grow">Line ends
-              <select id="cap"><option value="butt">Square (butt)</option><option value="round">Round</option></select>
-            </label>
-            <label class="check" title="Draw a background-colored band under this bundle so it cleanly covers bundles beneath"><input id="knockout" type="checkbox"> Knockout</label>
+            <label class="field grow">Width <input id="canvas-w" type="number" min="50" max="8000" step="1"></label>
+            <label class="field grow">Height <input id="canvas-h" type="number" min="50" max="8000" step="1"></label>
           </div>
-          <label class="check" title="Measure each turn’s inner radius on the inside edge of the innermost line instead of its center, so the curve inside the bend has exactly that radius (and only becomes a sharp corner at 0)"><input id="radius-edge" type="checkbox"> Inner radius at line edge</label>
-          <label class="check" title="Let the bundle’s width change along its path: set a width for each point, and the lines and gaps narrow or fan out between them"><input id="perspective" type="checkbox"> Perspective</label>
-          <div id="perspective-controls">
+          <div class="field">Background
+            <div class="row center">
+              <input id="bg-color" type="color" aria-label="Background color">
+              <input id="bg-hex" class="mono grow" type="text" maxlength="7" spellcheck="false" aria-label="Background hex">
+              <label class="check"><input id="bg-transparent" type="checkbox"> Transparent</label>
+            </div>
+          </div>
+          <div id="canvas-vp" class="field" title="The vanishing point is shared by every bundle aimed at it">Vanishing point
             <div class="row">
-              <div class="segmented grow" role="radiogroup" aria-label="Taper">
-                <button id="taper-linear" role="radio" title="Straight stripes that converge like true perspective">Linear</button>
-                <button id="taper-smooth" role="radio" title="Curved stripes that ease from one width to the next">Smooth</button>
-              </div>
-              <button id="widths-reset" title="Set every point back to 100% width">Reset widths</button>
+              <label class="inline grow">X <input id="cvpx" type="number" step="1"></label>
+              <label class="inline grow">Y <input id="cvpy" type="number" step="1"></label>
             </div>
-            <label class="check" title="Make the widths follow one vanishing point shared by the design: each point’s width is proportional to its distance from it. Drag the crosshair on the canvas to move it."><input id="aim-vp" type="checkbox"> Aim at vanishing point</label>
-            <div class="row" id="vp-row" title="The vanishing point is shared by every bundle aimed at it">
-              <label class="field">Vanishing point X <input id="vpx" type="number" step="1"></label>
-              <label class="field">Y <input id="vpy" type="number" step="1"></label>
-            </div>
-            <p class="muted small" id="width-help">Set each point’s width under <em>Selected point</em>, or drag the bars beside it on the canvas.</p>
           </div>
-          <div class="row">
-            <label class="field grow">Palette <select id="palette"></select></label>
-            <button id="palette-apply">Apply</button>
-          </div>
-          <div class="row">
-            <button id="colors-reverse">Reverse</button>
-            <button id="colors-shuffle">Shuffle</button>
-          </div>
-          <ol id="colors" class="colors"></ol>
-          <div class="row" id="palette-actions">
-            <button id="palette-save" title="Save this bundle’s colors (and the background) as a palette in this browser">Save as palette</button>
-            <button id="palette-delete" title="Delete the selected saved palette">Delete palette</button>
-          </div>
-          <form class="row icon-row" id="palette-save-form" hidden>
-            <input id="palette-name" type="text" class="grow" placeholder="Palette name" maxlength="60" aria-label="Palette name" autocomplete="off">
-            <button type="submit" class="icon primary" title="Save palette" aria-label="Save palette"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg></button>
-            <button type="button" id="palette-save-cancel" class="icon" title="Cancel" aria-label="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
-          </form>
+          <p class="muted small">Nothing is selected, so this shows the canvas. Click a bundle, turn or mandrel to edit it.</p>
         </div>
-      </details>
 
-      <details open id="point-panel">
-        <summary>Selected point</summary>
-        <div id="point-empty" class="muted">Click a selected bundle to add a turn, or click a handle to select it.</div>
-        <div id="point-controls">
-          <div id="wrap-info">
-            <p class="muted small" id="wrap-text"></p>
-            <div class="row">
-              <button id="wrap-side" title="Wrap round the other side of the mandrel">Other side</button>
-              <button id="wrap-unwrap" title="Let go of the mandrel; the bundle keeps its shape">Unwrap</button>
-            </div>
-          </div>
-          <div class="segmented" id="turn-type" role="radiogroup" aria-label="Turn type">
-            <button id="turn-round" role="radio">Rounded</button>
-            <button id="turn-angle" role="radio">Angled</button>
-          </div>
-          <label class="field" id="radius-field">Inner radius <output id="radius-out"></output>
-            <input id="radius" type="range" min="0" max="600" step="1">
-          </label>
-          <label class="field" id="width-field" title="The bundle’s width at this point, relative to its stroke width and spacing">Width <output id="width-out"></output>
-            <input id="width" type="range" min="5" max="400" step="1">
-          </label>
+        <!-- The vanishing point. -->
+        <div id="panel-vp" class="panel">
           <div class="row">
-            <label class="field">X <input id="px" type="number" step="1"></label>
-            <label class="field">Y <input id="py" type="number" step="1"></label>
+            <label class="inline grow">X <input id="vpx" type="number" step="1"></label>
+            <label class="inline grow">Y <input id="vpy" type="number" step="1"></label>
           </div>
-          <div class="row wrap">
-            <button id="wrap-point" title="Bend the bundle round the mandrel nearest this turn, so its inside edge hugs the circle. You can also drop the turn onto a mandrel.">Wrap round nearest mandrel</button>
-            <button id="point-del">Delete point</button>
-          </div>
+          <p class="muted small" id="vp-users"></p>
         </div>
-      </details>
 
-      <details open id="mandrel-panel">
-        <summary>Mandrels</summary>
-        <div class="row">
-          <button id="mandrel-draw" aria-pressed="false" title="Then click on the canvas to place the center and drag outward to size it (M)">Draw mandrel</button>
-        </div>
-        <div id="mandrel-empty" class="muted"></div>
-        <div id="mandrel-controls">
+        <!-- A mandrel. -->
+        <div id="panel-mandrel" class="panel">
           <div class="row">
-            <label class="field">X <input id="mx" type="number" step="1"></label>
-            <label class="field">Y <input id="my" type="number" step="1"></label>
+            <label class="inline grow">X <input id="mx" type="number" step="1"></label>
+            <label class="inline grow">Y <input id="my" type="number" step="1"></label>
           </div>
-          <label class="field" title="The bundle’s innermost line touches the mandrel, so this is the diameter of the curve inside the bend">Diameter <output id="md-out"></output>
+          <div class="slider" title="The bundle’s innermost line touches the mandrel, so this is the diameter of the curve inside the bend">
+            <label for="md-range">Diameter</label>
+            <input id="md" class="num" type="number" min="0" max="8000" step="1" aria-label="Diameter">
             <input id="md-range" type="range" min="0" max="600" step="1">
-          </label>
-          <label class="field">Exact diameter <input id="md" type="number" min="0" max="8000" step="1"></label>
+          </div>
           <p class="muted small" id="mandrel-users"></p>
           <div class="row wrap">
-            <button id="mandrel-wrap">Wrap selected bundle</button>
-            <button id="mandrel-del">Delete mandrel</button>
+            <button id="mandrel-wrap" class="btn">Wrap selected bundle</button>
+            <button id="mandrel-del" class="btn">Delete mandrel</button>
           </div>
+          <p class="muted small">Mandrels are guides and aren’t exported.</p>
         </div>
-        <p class="muted small">Mandrels are guides and aren’t exported.</p>
-      </details>
 
-      <details open>
-        <summary>Export</summary>
-        <div class="row">
-          <button id="download" class="primary">Download SVG</button>
-          <button id="copy">Copy SVG code</button>
-        </div>
-      </details>
+        <!-- A bundle, and its selected turn. -->
+        <div id="panel-bundle" class="panel flush">
+          <details id="grp-turn" class="grp turn" open>
+            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span id="turn-title">Turn</span><span class="meta" id="turn-meta"></span></summary>
+            <div class="grp-body">
+              <div id="wrap-info">
+                <p class="small" id="wrap-text"></p>
+                <div class="row">
+                  <button id="wrap-side" class="btn" title="Wrap round the other side of the mandrel">Other side</button>
+                  <button id="wrap-unwrap" class="btn" title="Let go of the mandrel; the bundle keeps its shape">Unwrap</button>
+                </div>
+              </div>
+              <div class="segmented" id="turn-type" role="radiogroup" aria-label="Turn type">
+                <button id="turn-round" role="radio">Rounded</button>
+                <button id="turn-angle" role="radio">Angled</button>
+              </div>
+              <div class="slider" id="radius-field">
+                <label for="radius">Inner radius <span class="muted" id="radius-fit"></span></label>
+                <input id="radius-num" class="num" type="number" min="0" max="5000" step="1" aria-label="Inner radius">
+                <input id="radius" type="range" min="0" max="600" step="1">
+              </div>
+              <div class="slider" id="width-field" title="The bundle’s width at this point, relative to its stroke width and spacing">
+                <label for="width">Width (%)</label>
+                <input id="width-num" class="num" type="number" min="5" max="400" step="1" aria-label="Width in percent">
+                <input id="width" type="range" min="5" max="400" step="1">
+              </div>
+              <div class="row" id="point-xy">
+                <label class="inline grow">X <input id="px" type="number" step="1"></label>
+                <label class="inline grow">Y <input id="py" type="number" step="1"></label>
+              </div>
+              <div class="row wrap">
+                <button id="wrap-point" class="btn" title="Bend the bundle round the mandrel nearest this turn, so its inside edge hugs the circle. You can also drop the turn onto a mandrel.">Wrap round nearest mandrel</button>
+                <button id="point-del" class="btn">Delete point</button>
+              </div>
+            </div>
+          </details>
 
-      <details open>
-        <summary>Saved designs</summary>
-        <div class="row">
-          <input id="preset-name" type="text" placeholder="Name" maxlength="60" aria-label="Preset name">
-          <button id="preset-save">Save</button>
-        </div>
-        <div class="row">
-          <select id="preset-list" class="grow" aria-label="Saved designs"></select>
-        </div>
-        <div class="row">
-          <button id="preset-load">Load</button>
-          <button id="preset-rename">Rename</button>
-          <button id="preset-delete">Delete</button>
-        </div>
-        <p class="muted small">Your current design is also autosaved in this browser.</p>
+          <details id="grp-lines" class="grp" open>
+            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Lines</summary>
+            <div class="grp-body">
+              <div class="slider">
+                <label for="lines">Lines</label>
+                <input id="lines-num" class="num" type="number" min="1" max="8" step="1" aria-label="Lines">
+                <input id="lines" type="range" min="1" max="8" step="1">
+              </div>
+              <div class="slider">
+                <label for="sw">Stroke width</label>
+                <input id="sw-num" class="num" type="number" min="1" max="400" step="1" aria-label="Stroke width">
+                <input id="sw" type="range" min="1" max="160" step="1">
+              </div>
+              <div class="slider">
+                <label for="sp">Spacing</label>
+                <input id="sp-num" class="num" type="number" min="0" max="400" step="1" aria-label="Spacing">
+                <input id="sp" type="range" min="0" max="160" step="1">
+              </div>
+              <div class="field">Line ends
+                <div class="segmented" role="radiogroup" aria-label="Line ends">
+                  <button id="cap-butt" role="radio">Square</button>
+                  <button id="cap-round" role="radio">Round</button>
+                </div>
+              </div>
+              <label class="check" title="Measure each turn’s inner radius on the inside edge of the innermost line instead of its center, so the curve inside the bend has exactly that radius (and only becomes a sharp corner at 0)"><input id="radius-edge" type="checkbox"> Inner radius at line edge</label>
+            </div>
+          </details>
 
-        <p class="madeby"><a href="https://brendancullen.com">Brendan made this.</a> <a class="gh-link" href="https://github.com/bcullen/mandrel" aria-label="Mandrel on GitHub" title="Mandrel on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a><br> Attribution appreciated but not required.</p>
-      </details>
+          <details id="grp-colors" class="grp" open>
+            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Colors<span class="meta" id="colors-meta"></span></summary>
+            <div class="grp-body">
+              <div class="row between center">
+                <span class="label">Line colors</span>
+                <span class="row tight">
+                  <button id="colors-reverse" class="mini" title="Reverse" aria-label="Reverse colors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg></button>
+                  <button id="colors-shuffle" class="mini" title="Shuffle" aria-label="Shuffle colors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+                </span>
+              </div>
+              <div id="colors" class="swatch-row"></div>
+              <span class="label">Palettes · click to apply</span>
+              <div id="palette-grid" class="palette-grid"></div>
+              <form class="row icon-row" id="palette-save-form" hidden>
+                <input id="palette-name" type="text" class="grow" placeholder="Palette name" maxlength="60" aria-label="Palette name" autocomplete="off">
+                <button type="submit" class="btn icon primary" title="Save palette" aria-label="Save palette"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg></button>
+                <button type="button" id="palette-save-cancel" class="btn icon" title="Cancel" aria-label="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+              </form>
+            </div>
+          </details>
+
+          <details id="grp-persp" class="grp">
+            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Perspective
+              <label class="switch" title="Let the bundle’s width change along its path: set a width for each point, and the lines and gaps narrow or fan out between them"><input id="perspective" type="checkbox"><span id="persp-state">Off</span></label>
+            </summary>
+            <div class="grp-body">
+              <div id="perspective-controls">
+                <div class="field">Taper
+                  <div class="segmented" role="radiogroup" aria-label="Taper">
+                    <button id="taper-linear" role="radio" title="Straight stripes that converge like true perspective">Linear</button>
+                    <button id="taper-smooth" role="radio" title="Curved stripes that ease from one width to the next">Smooth</button>
+                  </div>
+                </div>
+                <label class="check" title="Make the widths follow one vanishing point shared by the design: each point’s width is proportional to its distance from it. Drag the crosshair on the canvas to move it."><input id="aim-vp" type="checkbox"> Aim at vanishing point</label>
+                <div class="row wrap">
+                  <button id="widths-reset" class="btn">Reset widths</button>
+                  <button id="vp-select" class="btn" title="Select the shared vanishing point to type its position">Vanishing point…</button>
+                </div>
+                <p class="muted small" id="width-help"></p>
+              </div>
+              <p class="muted small" id="perspective-off">Turn on to let the lines narrow toward a vanishing point or fan out from it.</p>
+            </div>
+          </details>
+
+          <details id="grp-opts" class="grp">
+            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Options</summary>
+            <div class="grp-body">
+              <label class="check" title="Draw a background-colored band under this bundle so it cleanly covers bundles beneath"><input id="knockout" type="checkbox"> Knockout</label>
+              <div class="row" title="Position of the bundle’s path (top-left of its turn points). Drag the bundle, or use the arrow keys (Shift for 10px).">
+                <label class="inline grow">X <input id="bx" type="number" step="1"></label>
+                <label class="inline grow">Y <input id="by" type="number" step="1"></label>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <p class="madeby"><a href="https://brendancullen.com">Brendan made this.</a><br><a class="gh-link" href="https://github.com/bcullen/mandrel" aria-label="Mandrel on GitHub" title="Mandrel on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a> Attribution appreciated but not required.</p>
     </aside>
-  </main>
+  </div>
+
   <dialog id="randomize-dialog" class="dialog" aria-labelledby="randomize-dialog-title">
     <h2 id="randomize-dialog-title">Save your current design first?</h2>
     <p class="muted small">Randomize all replaces everything on the canvas with a new design.</p>
@@ -243,11 +309,58 @@
       <input id="randomize-save-name" type="text" placeholder="Name" maxlength="60">
     </label>
     <div class="row dialog-actions">
-      <button type="button" id="randomize-cancel">Cancel</button>
-      <button type="button" id="randomize-discard">Don’t save</button>
-      <button type="button" id="randomize-save" class="primary">Save &amp; randomize</button>
+      <button type="button" id="randomize-cancel" class="btn">Cancel</button>
+      <button type="button" id="randomize-discard" class="btn">Don’t save</button>
+      <button type="button" id="randomize-save" class="btn primary">Save &amp; randomize</button>
     </div>
   </dialog>
+
+  <dialog id="name-dialog" class="dialog" aria-labelledby="name-dialog-title">
+    <form method="dialog" id="name-form">
+      <h2 id="name-dialog-title">Save design as</h2>
+      <label class="field">Name
+        <input id="name-input" type="text" placeholder="Name" maxlength="60" autocomplete="off" required>
+      </label>
+      <div class="row dialog-actions">
+        <button type="button" id="name-cancel" class="btn">Cancel</button>
+        <button type="submit" id="name-ok" class="btn primary" value="ok">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="designs-dialog" class="dialog wide" aria-labelledby="designs-dialog-title">
+    <div class="row between center">
+      <h2 id="designs-dialog-title">Saved designs</h2>
+      <button type="button" class="mini" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <ul id="designs-list" class="designs-list"></ul>
+    <p class="muted small">Your current design is also autosaved in this browser.</p>
+  </dialog>
+
+  <dialog id="keys-dialog" class="dialog wide" aria-labelledby="keys-dialog-title">
+    <div class="row between center">
+      <h2 id="keys-dialog-title">Keyboard shortcuts</h2>
+      <button type="button" class="mini" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <dl class="keys">
+      <dt><kbd>V</kbd></dt><dd>Select tool: click to select, drag a bundle to move it</dd>
+      <dt><kbd>P</kbd></dt><dd>Pen tool: click a bundle to add a turn (drag to bend it)</dd>
+      <dt><kbd>Double-click</kbd></dt><dd>With Select: add a turn to the selected bundle</dd>
+      <dt><kbd>M</kbd></dt><dd>Mandrel tool: click to place, drag outward to size</dd>
+      <dt><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo</dd>
+      <dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Redo</dd>
+      <dt><kbd>⌘</kbd><kbd>S</kbd></dt><dd>Save the design</dd>
+      <dt><kbd>←↑→↓</kbd></dt><dd>Nudge the selected turn, mandrel or bundle (<kbd>Shift</kbd> ×10)</dd>
+      <dt><kbd>⌫</kbd></dt><dd>Delete the selected turn or mandrel</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Back to the Select tool, then deselect</dd>
+      <dt><kbd>Shift</kbd></dt><dd>While dragging: snap to 45° (mandrel size: 10px steps, width: 5%)</dd>
+      <dt><kbd>Alt</kbd></dt><dd>While dragging: snap to the 20px grid</dd>
+      <dt><kbd>Alt</kbd><kbd>↑↓</kbd></dt><dd>In Layers: move the bundle up or down</dd>
+      <dt><kbd>F2</kbd></dt><dd>In Layers: rename the bundle (or double-click its name)</dd>
+      <dt><kbd>?</kbd></dt><dd>Show this list</dd>
+    </dl>
+  </dialog>
+
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <script type="module" src="js/main.js"></script>
 </body>

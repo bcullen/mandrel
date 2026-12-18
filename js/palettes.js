@@ -17,3 +17,32 @@ export function paletteByName(name) {
 export function paletteColors(palette, count, start = 0) {
   return Array.from({ length: count }, (_, i) => palette.colors[(start + i) % palette.colors.length]);
 }
+
+/**
+ * `colors` resized to `count`. New lines continue through the palette the colors come from (the first
+ * holding them all, else one holding the last color, else the first palette), after the last color
+ * and skipping colors already used, so added lines don't repeat existing ones while the palette has
+ * others left.
+ */
+export function extendColors(colors, count, palettes = PALETTES) {
+  if (count <= colors.length) return colors.slice(0, count);
+  const used = colors.map((c) => c.toLowerCase());
+  const last = used[used.length - 1];
+  const pal = palettes.find((p) => p.colors.length && used.length && used.every((c) => p.colors.includes(c)))
+    || palettes.find((p) => p.colors.includes(last))
+    || PALETTES[0];
+  const pc = pal.colors;
+  const out = colors.slice();
+  let idx = pc.indexOf(last);
+  while (out.length < count) {
+    let pick = (idx + 1) % pc.length;
+    for (let k = 1; k <= pc.length; k++) {
+      const j = (idx + k) % pc.length;
+      if (!used.includes(pc[j])) { pick = j; break; }
+    }
+    out.push(pc[pick]);
+    used.push(pc[pick]);
+    idx = pick;
+  }
+  return out;
+}

@@ -11,8 +11,9 @@ export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 4;
 
 let design = null;
-// mandrelId: the selected mandrel. tool: 'mandrel' while drawing one.
-let ui = { bundleId: null, pointIndex: null, mandrelId: null, tool: null };
+// mandrelId: the selected mandrel. vpSelected: the vanishing point is selected.
+// tool: how clicks on the canvas behave: 'select', 'pen' (add turns) or 'mandrel' (draw one).
+let ui = { bundleId: null, pointIndex: null, mandrelId: null, vpSelected: false, tool: 'select' };
 let onWrapError = () => {};
 const listeners = new Set();
 const undoStack = [];
@@ -44,7 +45,7 @@ export function init(d) {
   design = sanitizeDesign(d);
   undoStack.length = 0;
   redoStack.length = 0;
-  ui = { ...ui, bundleId: design.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null };
+  ui = { ...ui, bundleId: design.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null, vpSelected: false };
   emit(true);
 }
 
@@ -86,12 +87,14 @@ export function update(mutator, { history = true, key = null, validate = null } 
 export function replace(d) {
   pushHistory(null);
   design = sanitizeDesign(d);
-  ui = { ...ui, bundleId: design.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null };
+  ui = { ...ui, bundleId: design.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null, vpSelected: false };
   emit(true);
 }
 
 export function setUI(patch) {
-  ui = { ...ui, ...patch };
+  // Selecting anything else lets go of the vanishing point.
+  const selects = 'bundleId' in patch || 'pointIndex' in patch || 'mandrelId' in patch;
+  ui = { ...ui, ...(selects && !('vpSelected' in patch) ? { vpSelected: false } : {}), ...patch };
   fixSelection();
   emit(false);
 }
@@ -124,6 +127,7 @@ export function selectedMandrel() {
 
 function fixSelection() {
   if (ui.mandrelId != null && !selectedMandrel()) ui = { ...ui, mandrelId: null };
+  if (ui.vpSelected && !design?.vp) ui = { ...ui, vpSelected: false };
   const b = selectedBundle();
   if (!b) {
     ui = { ...ui, bundleId: null, pointIndex: null };
@@ -273,8 +277,11 @@ export function sanitizeDesign(raw) {
       }));
     const lineCount = Math.round(clampNum(b.lineCount, 1, 8, 4));
     const colors = (Array.isArray(b.colors) ? b.colors : []).filter((x) => HEX.test(x));
+    const name = typeof b.name === 'string' ? b.name.trim().slice(0, 60) : '';
     return {
       id: typeof b.id === 'string' && b.id ? b.id : `b${i}${Math.random().toString(36).slice(2, 7)}`,
+      ...(name ? { name } : {}),
+      ...(b.hidden === true ? { hidden: true } : {}),
       lineCount,
       colors: colors.length ? colors : paletteColors(PALETTES[0], lineCount),
       strokeWidth: clampNum(b.strokeWidth, 1, 400, 24),

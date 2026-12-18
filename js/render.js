@@ -150,16 +150,18 @@ function taperedDrawer(b, geom, _sliced, total) {
 export function renderArt(design, { idPrefix = 'mandrel' } = {}) {
   const { width: W, height: H, background } = design.canvas;
   const transparent = background === 'transparent';
-  const geoms = design.bundles.map(geometryFor);
+  // Hidden bundles (Layers' eye toggle) are neither previewed nor exported.
+  const bundles = design.bundles.filter((b) => !b.hidden);
+  const geoms = bundles.map(geometryFor);
   let defs = '';
   let body = transparent ? '' : `<rect width="${W}" height="${H}" fill="${color(background)}"/>`;
 
-  design.bundles.forEach((b, j) => {
+  bundles.forEach((b, j) => {
     const geom = geoms[j];
     let mask = '';
     if (transparent) {
       // Knockouts of bundles above this one cut it away, so crossings stay transparent.
-      const above = design.bundles
+      const above = bundles
         .map((k, idx) => ({ k, idx }))
         .filter(({ k, idx }) => idx > j && k.knockout);
       if (above.length) {
