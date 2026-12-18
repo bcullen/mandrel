@@ -14,7 +14,7 @@ let savedCache = null;
 const savedPalettes = () => (savedCache ??= storage.listPalettes());
 const savedChanged = () => { savedCache = null; requestSync(); };
 
-const allPalettes = () => [
+export const allPalettes = () => [
   ...PALETTES.map((p) => ({ ...p, saved: false })),
   ...savedPalettes().map((p) => ({ ...p, saved: true })),
 ];

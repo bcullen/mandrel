@@ -5,6 +5,8 @@ import { isAimed } from '../state.js';
 import { pointScale } from '../render.js';
 import { randomBundle, uid } from '../random.js';
 import { toast } from '../export.js';
+import { extendColors } from '../palettes.js';
+import { allPalettes } from './colors.js';
 import {
   $, setVal, numOrNull, editBundle, bindSlider, syncSlider, bundleOrigin, setChecked, requestSync,
 } from './common.js';
@@ -55,8 +57,7 @@ export function initBundlePanel() {
   // Lines
   bindSlider($('lines'), $('lines-num'), (n, key) => editBundle((b) => {
     n = Math.round(n);
-    const base = b.colors.slice();
-    b.colors = Array.from({ length: n }, (_, i) => base[i] ?? base[i % base.length]);
+    b.colors = extendColors(b.colors, n, allPalettes());
     b.lineCount = n;
   }, key), { min: 1, max: 8, key: 'lines' });
   bindSlider($('sw'), $('sw-num'), (v, key) => editBundle((b) => { b.strokeWidth = v; }, key), { min: 1, max: 400, key: 'sw' });
