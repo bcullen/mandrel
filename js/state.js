@@ -13,7 +13,7 @@ export const MAX_SCALE = 4;
 let design = null;
 // mandrelId: the selected mandrel. vpSelected: the vanishing point is selected.
 // tool: how clicks on the canvas behave: 'select', 'point' (add turns), 'pen' (draw a new bundle)
-// or 'mandrel' (draw one).
+// 'mandrel' (draw one) or 'hand' (move the whole design).
 let ui = { bundleId: null, pointIndex: null, mandrelId: null, vpSelected: false, tool: 'select' };
 let onWrapError = () => {};
 const listeners = new Set();

@@ -164,6 +164,7 @@ kbd {
 .status-mode.point { background: #6b3fa0; }
 .status-mode.pen { background: #9a4a12; }
 .status-mode.mandrel { background: #1e6b4f; }
+.status-mode.hand { background: #2f5d8a; }
 .status-hint { flex: 1 1 260px; }
 .status-keys { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .status-keys span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
@@ -203,6 +204,8 @@ kbd {
 .mandrel-size { fill: #fff; stroke: var(--select); cursor: nesw-resize; }
 .mandrel-label { fill: var(--select); pointer-events: none; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 #stage.drawing, #stage.drawing * { cursor: crosshair; }
+#stage.tool-hand, #stage.tool-hand * { cursor: grab; }
+#stage.tool-hand.panning, #stage.tool-hand.panning * { cursor: grabbing; }
 
 /* Sidebar */
 .sidebar { overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
