@@ -1,8 +1,11 @@
+![Three crossing bundles of retro lines on the Mandrel canvas: a rainbow M wrapped around three mandrels, over two bundles that narrow in perspective](docs/screenshot.png)
+
 # Mandrel
 
 Customizable bendy retro line SVG generator. 
 
 https://bcullen.github.io/mandrel/
+
 
 ## Features
 
