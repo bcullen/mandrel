@@ -1,4 +1,4 @@
-![Three crossing bundles of retro lines on the Mandrel canvas: a rainbow M wrapped around three mandrels, over two bundles that narrow in perspective](docs/screenshot.png)
+![Three crossing bundles of retro lines on the Mandrel canvas: a selected rainbow M with its editing handles, wrapped around three mandrels, over two bundles that narrow in perspective](docs/screenshot.png)
 
 # Mandrel
 
