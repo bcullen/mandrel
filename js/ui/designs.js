@@ -1,5 +1,5 @@
-// Saved designs: the Designs menu (Save, Save as, Open), the Saved designs dialog, and Randomize all,
-// which offers to save first. The name of the design you're working on is shown in the top bar.
+// Saved designs: the Designs menu (Save, Save as, Open), the Saved designs dialog, Randomize all
+// and opening shared designs, which both offer to save first. The name of the design you're working on is shown in the top bar.
 import * as store from '../state.js';
 import { randomDesign } from '../random.js';
 import { renderSVG } from '../render.js';
@@ -166,32 +166,53 @@ function randomizeAll() {
   setCurrentName(null);
 }
 
-/** Randomize all, first offering to save a design that has unsaved changes. */
-function initRandomizeAll() {
-  const dlg = $('randomize-dialog');
-  const nameEl = $('randomize-save-name');
-  const syncSave = () => { $('randomize-save').disabled = !nameEl.value.trim(); };
-  $('randomize-all').addEventListener('click', () => {
-    if (!hasUnsavedChanges()) { randomizeAll(); return; }
-    nameEl.value = currentName || '';
-    syncSave();
-    dlg.showModal();
-    nameEl.focus();
-    nameEl.select();
-  });
-  nameEl.addEventListener('input', syncSave);
+/** Open a design from a share link, as a new untitled design. */
+export function openShared(design) {
+  const open = () => {
+    store.replace(design);
+    markPristine();
+    setCurrentName(null);
+    toast('Opened shared design');
+  };
+  // Following a link to the design that's already open changes nothing.
+  if (JSON.stringify(design) === JSON.stringify(store.getDesign())) return;
+  saveFirst({ text: 'The shared design replaces everything on the canvas.', saveLabel: 'Save & open' }, open);
+}
+
+// What to do once the save-first dialog is answered.
+let afterSave = () => {};
+
+/** Run `action`, which replaces the design, first offering to save one that has unsaved changes. */
+function saveFirst({ text, saveLabel }, action) {
+  if (!hasUnsavedChanges()) { action(); return; }
+  afterSave = action;
+  const nameEl = $('save-first-name');
+  $('save-first-text').textContent = text;
+  $('save-first-save').textContent = saveLabel;
+  nameEl.value = currentName || '';
+  $('save-first-save').disabled = !nameEl.value.trim();
+  const dlg = $('save-first-dialog');
+  if (!dlg.open) dlg.showModal();
+  nameEl.focus();
+  nameEl.select();
+}
+
+function initSaveFirst() {
+  const dlg = $('save-first-dialog');
+  const nameEl = $('save-first-name');
+  nameEl.addEventListener('input', () => { $('save-first-save').disabled = !nameEl.value.trim(); });
   const save = () => {
     if (!nameEl.value.trim()) return;
     if (!saveAs(nameEl.value.trim())) { nameEl.focus(); return; }
     dlg.close();
-    randomizeAll();
+    afterSave();
   };
-  $('randomize-save').addEventListener('click', save);
+  $('save-first-save').addEventListener('click', save);
   nameEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); save(); }
   });
-  $('randomize-discard').addEventListener('click', () => { dlg.close(); randomizeAll(); });
-  $('randomize-cancel').addEventListener('click', () => dlg.close());
+  $('save-first-discard').addEventListener('click', () => { dlg.close(); afterSave(); });
+  $('save-first-cancel').addEventListener('click', () => dlg.close());
 }
 
 export function initDesigns() {
@@ -207,5 +228,9 @@ export function initDesigns() {
   });
   $('name-cancel').addEventListener('click', () => $('name-dialog').close());
   $('name-form').addEventListener('submit', () => { $('name-dialog').returnValue = 'ok'; });
-  initRandomizeAll();
+  initSaveFirst();
+  $('randomize-all').addEventListener('click', () => saveFirst({
+    text: 'Randomize all replaces everything on the canvas with a new design.',
+    saveLabel: 'Save & randomize',
+  }, randomizeAll));
 }

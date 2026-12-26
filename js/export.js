@@ -1,5 +1,6 @@
 // Download / clipboard export and toast notifications.
 import { renderSVG } from './render.js';
+import { shareURL } from './share.js';
 
 export function toast(message, kind = 'info') {
   const area = document.getElementById('toasts');
@@ -29,23 +30,46 @@ export function downloadSVG(design) {
   toast('SVG downloaded');
 }
 
-export async function copySVG(design) {
-  const text = renderSVG(design);
+/** Copy text, or a promise of it, to the clipboard. Resolves to false when the browser refuses. */
+async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(text);
+    if (typeof text !== 'string' && globalThis.ClipboardItem) {
+      // Safari only allows copying straight from a click, so hand it the promise without waiting.
+      const blob = text.then((t) => new Blob([t], { type: 'text/plain' }));
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      return true;
+    }
+  } catch { /* try the simpler ways */ }
+  const value = await text;
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
   } catch {
     const ta = document.createElement('textarea');
-    ta.value = text;
+    ta.value = value;
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
     const ok = document.execCommand('copy');
     ta.remove();
-    if (!ok) {
-      toast('Copy failed — your browser blocked clipboard access', 'error');
-      return;
-    }
+    return ok;
   }
-  toast('SVG code copied to clipboard');
+}
+
+const COPY_BLOCKED = 'Copy failed — your browser blocked clipboard access';
+
+export async function copySVG(design) {
+  if (await copyText(renderSVG(design))) toast('SVG code copied to clipboard');
+  else toast(COPY_BLOCKED, 'error');
+}
+
+/** Copy a link that opens an editable copy of the design. */
+export async function copyShareLink(design) {
+  try {
+    if (await copyText(shareURL(design, location.href))) toast('Share link copied to clipboard');
+    else toast(COPY_BLOCKED, 'error');
+  } catch {
+    toast('Couldn’t make a share link for this design', 'error');
+  }
 }

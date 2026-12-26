@@ -1,7 +1,7 @@
 // Top bar: undo/redo, the Designs and Export menus, the canvas size button, and app-wide shortcuts
 // (⌘S saves, ? lists the shortcuts).
 import * as store from '../state.js';
-import { downloadSVG, copySVG } from '../export.js';
+import { downloadSVG, copySVG, copyShareLink } from '../export.js';
 import { $ } from './common.js';
 import { initMenu } from './menus.js';
 import { initDesigns, saveDesign } from './designs.js';
@@ -25,6 +25,7 @@ export function initTopbar() {
 
   $('download').addEventListener('click', () => downloadSVG(store.getDesign()));
   $('copy').addEventListener('click', () => copySVG(store.getDesign()));
+  $('copy-link').addEventListener('click', () => copyShareLink(store.getDesign()));
 
   // The canvas button deselects everything, which shows the canvas's settings.
   $('canvas-chip').addEventListener('click', () => {

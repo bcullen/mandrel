@@ -42,6 +42,7 @@ https://bcullen.github.io/mandrel/
   - Moving, flipping or rotating the whole bundle carries its mandrels with it. If another bundle also uses a mandrel, the mandrel stays put and the moved bundle lets go of it.
   - Mandrels are guides: they are saved with the design but not exported. Deleting one keeps the shapes of the bundles wrapped round it.
 - Export: download an `.svg` file, or copy the SVG code. Hidden bundles and mandrels are left out.
+- Share: **Copy share link** in the Export menu copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([js/share.js](js/share.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
 - Your current design is autosaved in the browser. Save named designs from the Designs menu; *Open saved designs* lists them with previews, to open, rename or delete.
 
 ## Run locally

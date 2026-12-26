@@ -65,7 +65,8 @@
         <div id="export-menu" class="menu right" role="menu" aria-label="Export" hidden>
           <button role="menuitem" id="download">Download SVG</button>
           <button role="menuitem" id="copy">Copy SVG code</button>
-          <p class="menu-note">Mandrels are guides and aren’t exported. Hidden bundles are left out.</p>
+          <button role="menuitem" id="copy-link">Copy share link</button>
+          <p class="menu-note">SVGs leave out mandrels and hidden bundles. A share link opens an editable copy of the whole design, including both.</p>
         </div>
       </div>
     </header>
@@ -320,16 +321,16 @@
     </aside>
   </div>
 
-  <dialog id="randomize-dialog" class="dialog" aria-labelledby="randomize-dialog-title">
-    <h2 id="randomize-dialog-title">Save your current design first?</h2>
-    <p class="muted small">Randomize all replaces everything on the canvas with a new design.</p>
+  <dialog id="save-first-dialog" class="dialog" aria-labelledby="save-first-dialog-title">
+    <h2 id="save-first-dialog-title">Save your current design first?</h2>
+    <p id="save-first-text" class="muted small"></p>
     <label class="field">Name
-      <input id="randomize-save-name" type="text" placeholder="Name" maxlength="60">
+      <input id="save-first-name" type="text" placeholder="Name" maxlength="60">
     </label>
     <div class="row dialog-actions">
-      <button type="button" id="randomize-cancel" class="btn">Cancel</button>
-      <button type="button" id="randomize-discard" class="btn">Don’t save</button>
-      <button type="button" id="randomize-save" class="btn primary">Save &amp; randomize</button>
+      <button type="button" id="save-first-cancel" class="btn">Cancel</button>
+      <button type="button" id="save-first-discard" class="btn">Don’t save</button>
+      <button type="button" id="save-first-save" class="btn primary">Save</button>
     </div>
   </dialog>
 
