@@ -1,6 +1,7 @@
 // Edits to a ribbon's shape, without the DOM. Each changes the ribbon in place.
 import { pointAt } from './geometry.js';
 import { LIMITS } from './state.js';
+import { flipPoints, rotatePoints } from '../../js/geometry.js';
 
 export const middle = ({ a, b }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 export const widthOf = ({ a, b }) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -11,6 +12,23 @@ export function moveStation(s, dx, dy) {
 
 export function moveRibbon(r, dx, dy) {
   for (const s of r.stations) moveStation(s, dx, dy);
+}
+
+const edgePoints = (r) => r.stations.flatMap((s) => [s.a, s.b]);
+
+/** Mirror the ribbon in place: axis 'x' flips it horizontally, 'y' vertically. */
+export function flipRibbon(r, axis) {
+  flipPoints(edgePoints(r), axis);
+}
+
+/**
+ * Turn the ribbon about the average of its points; positive degrees are clockwise. That point stays
+ * put as it turns (the middle of its bounding box wouldn't), so turning back returns it to its place.
+ */
+export function rotateRibbon(r, degrees) {
+  const pts = edgePoints(r);
+  const mean = (k) => pts.reduce((sum, p) => sum + p[k], 0) / pts.length;
+  rotatePoints(pts, degrees, { x: mean('x'), y: mean('y') });
 }
 
 /** The direction the ribbon runs in at station `i`, as a unit vector. */

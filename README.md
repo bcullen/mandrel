@@ -51,6 +51,7 @@ A second generator, at https://bcullen.github.io/mandrel/ribbons/, for wide flow
 
 - **Randomize all** makes a composition of overlapping ribbons that fan out from a point just off the canvas.
 - Click a ribbon to select it, and drag it to move it. A ribbon has 2–8 **stations** along its length, each with a round handle on either edge and a square one that moves both. **Double-click** the ribbon to add a station; **Delete** removes the selected one.
+- The rail left of the canvas flips the selected ribbon horizontally or vertically, or rotates it by ±15°.
 - For each station: its width (0 pinches the ribbon to a point), and **Twist here**, which turns the ribbon over.
 - For each ribbon: the number of bands, how uneven their widths are, how far apart they stop at the end of the ribbon (**Stepped end**), and up to 24 colors that are blended across the bands. **Reshuffle** picks new widths and steps.
 - With nothing selected: canvas size, background, and the outline round every band.

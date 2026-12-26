@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addStation, removeStation, setWidth, twistAt, widthOf, middle, nearestAlong } from '../js/edit.js';
+import { addStation, removeStation, setWidth, twistAt, widthOf, middle, nearestAlong, flipRibbon, rotateRibbon } from '../js/edit.js';
 import { ribbonLine, pointAt } from '../js/geometry.js';
 import { randomDesign, randomRibbon } from '../js/random.js';
 import { sanitizeDesign, LIMITS } from '../js/state.js';
@@ -46,6 +46,32 @@ test('a twist swaps the edges from that station on, and twisting again undoes it
   assert.deepEqual(r.stations, [st(0, 0, 0, 100), st(200, 100, 200, 0), st(400, 100, 400, 0)]);
   twistAt(r, 1);
   assert.deepEqual(r, flat());
+});
+
+test('a flip mirrors the ribbon in place, and flipping again undoes it', () => {
+  const r = { stations: [st(0, 0, 0, 100), st(200, 50, 200, 250)] };
+  const before = structuredClone(r);
+  flipRibbon(r, 'x');
+  assert.deepEqual(r.stations, [st(200, 0, 200, 100), st(0, 50, 0, 250)]);
+  flipRibbon(r, 'x');
+  flipRibbon(r, 'y');
+  assert.deepEqual(r.stations, [st(0, 250, 0, 150), st(200, 200, 200, 0)]);
+  flipRibbon(r, 'y');
+  assert.deepEqual(r, before);
+});
+
+test('a ribbon rotates clockwise, keeps its widths, and does not wander after a full turn', () => {
+  const r = flat();
+  rotateRibbon(r, 90);
+  assert.deepEqual(r.stations[0], st(250, -150, 150, -150));
+  const lopsided = { stations: [st(0, 0, 0, 100), st(200, 50, 200, 250), st(500, 400, 300, 700)] };
+  const turned = structuredClone(lopsided);
+  for (let i = 0; i < 24; i++) rotateRibbon(turned, 15);
+  turned.stations.forEach((s, i) => {
+    near(widthOf(s), widthOf(lopsided.stations[i]), 1);
+    near(s.a.x, lopsided.stations[i].a.x, 1);
+    near(s.a.y, lopsided.stations[i].a.y, 1);
+  });
 });
 
 test('the nearest place along a ribbon is found', () => {

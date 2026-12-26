@@ -3,13 +3,20 @@
 import * as store from './state.js';
 import { renderRibbons } from './render.js';
 import { bandPath } from './geometry.js';
-import { middle, widthOf, flowAt, moveRibbon, moveStation, addStation, removeStation } from './edit.js';
+import { middle, widthOf, flowAt, moveRibbon, moveStation, addStation, removeStation, flipRibbon, rotateRibbon } from './edit.js';
 import { $ } from '../../js/shared/dom.js';
 import { toast } from '../../js/shared/output.js';
 
 const GRID = 20;
 const SLOP = 3; // px the pointer can wander in a click
 const ZOOMS = [1, 0.7, 0.45, 0.3, 0.18];
+
+const TRANSFORMS = {
+  'flip-h': (r) => flipRibbon(r, 'x'),
+  'flip-v': (r) => flipRibbon(r, 'y'),
+  'rotate-ccw': (r) => rotateRibbon(r, -15),
+  'rotate-cw': (r) => rotateRibbon(r, 15),
+};
 
 let stage;
 let zoom = 0; // index into ZOOMS
@@ -209,10 +216,13 @@ export function initEditor() {
   document.addEventListener('keydown', onKeyDown);
   $('zoom-in').addEventListener('click', () => setZoom(zoom - 1));
   $('zoom-out').addEventListener('click', () => setZoom(zoom + 1));
+  const transforms = document.querySelectorAll('.rail [data-action]');
+  for (const btn of transforms) btn.addEventListener('click', () => editRibbon(TRANSFORMS[btn.dataset.action]));
   new ResizeObserver(() => { if (store.getDesign()) drawOverlay(); }).observe(stage); // handles keep their size
   store.subscribe(({ designChanged }) => {
     if (designChanged) drawArt();
     drawOverlay();
     drawStatus();
+    for (const btn of transforms) btn.disabled = !store.selectedRibbon();
   });
 }
