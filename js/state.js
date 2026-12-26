@@ -1,149 +1,59 @@
 // Store: the design (persisted, undoable) plus UI selection (neither persisted nor undone).
 import { PALETTES, paletteColors } from './palettes.js';
 import { solveWraps, MAX_DIAMETER } from './mandrel.js';
+import { createStore } from './shared/history.js';
+import { HEX, validId, clampNum, sanitizeCanvas } from './shared/sanitize.js';
 
 export const SCHEMA_VERSION = 1;
-const HISTORY_LIMIT = 100;
-const COALESCE_MS = 1000;
-const HEX = /^#[0-9a-f]{6}$/i;
-// Ids end up in the editor's markup, so untrusted ones must be plain.
-const ID = /^[\w-]{1,40}$/;
-const validId = (id) => typeof id === 'string' && ID.test(id);
 /** Range of a point's width scale in perspective mode (5%–400%). */
 export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 4;
 
-let design = null;
-// mandrelId: the selected mandrel. vpSelected: the vanishing point is selected.
-// tool: how clicks on the canvas behave: 'select', 'point' (add turns), 'pen' (draw a new bundle)
-// 'mandrel' (draw one) or 'hand' (move the whole design).
-let ui = { bundleId: null, pointIndex: null, mandrelId: null, vpSelected: false, tool: 'select' };
 let onWrapError = () => {};
-const listeners = new Set();
-const undoStack = [];
-const redoStack = [];
-let lastKey = null;
-let lastTime = 0;
-
-export const getDesign = () => design;
-export const getUI = () => ui;
-export const canUndo = () => undoStack.length > 0;
-export const canRedo = () => redoStack.length > 0;
 
 /** Called when an edit is refused because a wrap could no longer reach its mandrel. */
 export function setWrapErrorHandler(fn) {
   onWrapError = fn;
 }
 
-export function subscribe(fn) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
-function emit(designChanged) {
-  for (const fn of listeners) fn({ designChanged });
-}
-
-/** Replace the design without recording history (startup). */
-export function init(d) {
-  design = sanitizeDesign(d);
-  undoStack.length = 0;
-  redoStack.length = 0;
-  ui = { ...ui, bundleId: design.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null, vpSelected: false };
-  emit(true);
-}
-
-function pushHistory(key, snapshot = JSON.stringify(design)) {
-  const now = Date.now();
-  if (!(key && key === lastKey && now - lastTime < COALESCE_MS)) {
-    undoStack.push(snapshot);
-    if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
-    redoStack.length = 0;
-  }
-  lastKey = key;
-  lastTime = now;
-}
-
-/**
- * Mutate the design. `key` coalesces rapid edits (slider drags) into one undo step;
- * `history: false` skips recording (used mid-drag after the first snapshot).
- * `validate(design)` returning false rolls the change back; update then returns false.
- */
-export function update(mutator, { history = true, key = null, validate = null } = {}) {
-  const before = JSON.stringify(design);
-  const failedBefore = wrapFailures(design);
-  mutator(design);
-  normalizeDesign(design);
-  const wrapBroke = wrapFailures(design) > failedBefore;
-  if (wrapBroke || (validate && !validate(design))) {
-    design = JSON.parse(before);
-    emit(true); // resync controls that already show the rejected value
-    if (wrapBroke) onWrapError();
-    return false;
-  }
-  if (history) pushHistory(key, before);
-  fixSelection();
-  emit(true);
-  return true;
-}
-
-/** Replace the whole design as one undoable step (load preset, randomize all). */
-export function replace(d) {
-  pushHistory(null);
-  design = sanitizeDesign(d);
-  ui = { ...ui, bundleId: design.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null, vpSelected: false };
-  emit(true);
-}
-
-export function setUI(patch) {
-  // Selecting anything else lets go of the vanishing point.
-  const selects = 'bundleId' in patch || 'pointIndex' in patch || 'mandrelId' in patch;
-  ui = { ...ui, ...(selects && !('vpSelected' in patch) ? { vpSelected: false } : {}), ...patch };
-  fixSelection();
-  emit(false);
-}
-
-export function undo() {
-  if (!undoStack.length) return;
-  redoStack.push(JSON.stringify(design));
-  design = JSON.parse(undoStack.pop());
-  lastKey = null;
-  fixSelection();
-  emit(true);
-}
-
-export function redo() {
-  if (!redoStack.length) return;
-  undoStack.push(JSON.stringify(design));
-  design = JSON.parse(redoStack.pop());
-  lastKey = null;
-  fixSelection();
-  emit(true);
-}
+export const {
+  getDesign, getUI, canUndo, canRedo, subscribe, init, update, replace, setUI, undo, redo,
+} = createStore({
+  // mandrelId: the selected mandrel. vpSelected: the vanishing point is selected.
+  // tool: how clicks on the canvas behave: 'select', 'point' (add turns), 'pen' (draw a new bundle)
+  // 'mandrel' (draw one) or 'hand' (move the whole design).
+  ui: { bundleId: null, pointIndex: null, mandrelId: null, vpSelected: false, tool: 'select' },
+  sanitize: sanitizeDesign,
+  normalize: normalizeDesign,
+  selectFor: (d) => ({ bundleId: d.bundles[0]?.id ?? null, pointIndex: null, mandrelId: null, vpSelected: false }),
+  fixUI: fixSelection,
+  patchUI: (patch) => {
+    // Selecting anything else lets go of the vanishing point.
+    const selects = 'bundleId' in patch || 'pointIndex' in patch || 'mandrelId' in patch;
+    return { ...(selects && !('vpSelected' in patch) ? { vpSelected: false } : {}), ...patch };
+  },
+  failures: wrapFailures,
+  onRefused: () => onWrapError(),
+});
 
 export function selectedBundle() {
-  return design?.bundles.find((b) => b.id === ui.bundleId) || null;
+  const { bundleId } = getUI();
+  return getDesign()?.bundles.find((b) => b.id === bundleId) || null;
 }
 
 export function selectedMandrel() {
-  return design?.mandrels.find((m) => m.id === ui.mandrelId) || null;
+  const { mandrelId } = getUI();
+  return getDesign()?.mandrels.find((m) => m.id === mandrelId) || null;
 }
 
-function fixSelection() {
-  if (ui.mandrelId != null && !selectedMandrel()) ui = { ...ui, mandrelId: null };
+function fixSelection(ui, design) {
+  if (ui.mandrelId != null && !design?.mandrels.some((m) => m.id === ui.mandrelId)) ui = { ...ui, mandrelId: null };
   if (ui.vpSelected && !design?.vp) ui = { ...ui, vpSelected: false };
-  const b = selectedBundle();
-  if (!b) {
-    ui = { ...ui, bundleId: null, pointIndex: null };
-  } else if (ui.pointIndex != null && (ui.pointIndex < 0 || ui.pointIndex >= b.points.length)) {
-    ui = { ...ui, pointIndex: null };
-  }
+  const b = design?.bundles.find((x) => x.id === ui.bundleId);
+  if (!b) return { ...ui, bundleId: null, pointIndex: null };
+  if (ui.pointIndex != null && (ui.pointIndex < 0 || ui.pointIndex >= b.points.length)) return { ...ui, pointIndex: null };
+  return ui;
 }
-
-const clampNum = (v, lo, hi, dflt) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
-};
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -260,10 +170,7 @@ export function unwrapAll(b) {
 /** Validate untrusted input (localStorage, presets, share links) into a well-formed design. */
 export function sanitizeDesign(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const c = src.canvas || {};
-  const width = Math.round(clampNum(c.width, 50, 8000, 1600));
-  const height = Math.round(clampNum(c.height, 50, 8000, 900));
-  const background = c.background === 'transparent' || HEX.test(c.background) ? c.background : '#f6ecd9';
+  const canvas = sanitizeCanvas(src.canvas);
   const bundles = (Array.isArray(src.bundles) ? src.bundles : []).filter((b) => b && typeof b === 'object').map((b, i) => {
     const points = (Array.isArray(b.points) ? b.points : [])
       .filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
@@ -324,5 +231,5 @@ export function sanitizeDesign(raw) {
         d: clampNum(m.d, 0, MAX_DIAMETER, 100),
       };
     });
-  return normalizeDesign({ version: SCHEMA_VERSION, canvas: { width, height, background }, vp, mandrels, bundles });
+  return normalizeDesign({ version: SCHEMA_VERSION, canvas, vp, mandrels, bundles });
 }

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <title>Ribbons</title>
+  <link rel="stylesheet" href="../css/base.css">
+  <style>
+    body { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; }
+    #art { flex: 1; min-height: 0; }
+    #art svg { height: 100%; width: auto; max-width: 100%; display: block; }
+  </style>
+</head>
+<body>
+  <!-- Bare page for judging the look; the real interface comes next. -->
+  <button id="randomize-all" class="btn primary">Randomize all</button>
+  <div id="art"></div>
+  <script type="module">
+    import { randomDesign } from './js/random.js';
+    import { renderSVG } from './js/render.js';
+    import * as store from './js/state.js';
+    store.subscribe(() => { document.getElementById('art').innerHTML = renderSVG(store.getDesign()); });
+    store.init(randomDesign(1200, 1400));
+    document.getElementById('randomize-all').addEventListener('click', () => store.replace(randomDesign(1200, 1400)));
+  </script>
+</body>
+</html>

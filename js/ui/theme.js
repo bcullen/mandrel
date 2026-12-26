@@ -1,6 +1,6 @@
-// Light/dark UI theme. index.html sets data-theme before first paint; this wires the rail toggle.
+// Light/dark UI theme. The page sets data-theme before first paint; this wires the rail toggle.
 // With no saved choice the theme follows the system setting, live.
-import { $ } from './common.js';
+import { $ } from '../shared/dom.js';
 
 const KEY = 'mandrel:theme';
 const media = matchMedia('(prefers-color-scheme: dark)');
