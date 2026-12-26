@@ -115,6 +115,7 @@ kbd {
 .sep { width: 1px; height: 22px; background: var(--line-soft); margin: 0 4px; }
 .spacer { flex: 1; }
 #design-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+#design-name.unsaved { font-style: italic; }
 .chip-swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); }
 .chip-swatch.transparent { background: repeating-conic-gradient(#e3e3e3 0 25%, #fff 0 50%) 0 0 / 8px 8px; }
 #canvas-chip-size { font-variant-numeric: tabular-nums; }

@@ -3,24 +3,32 @@
 // on is shown in the top bar. Both apps' pages have the same markup for these.
 import { toast } from './output.js';
 import { $ } from './dom.js';
+import { placeholderName } from './names.js';
 
 // What the app passes to initDesigns: `prefix` (of its storage keys), `store`, `storage`,
 // `renderSVG(design)`, `describe(design)` (its contents in a few words) and `randomize(design)`
 // (a new random design to replace this one).
 let app = null;
-let currentName = null;
+let currentName = null; // null until the design is saved
+let placeholder = ''; // generated name shown, and suggested when saving, until then
 
 /** A design as text to compare. Keys are sorted, because editing and reloading can order them differently. */
 const asText = (design) => JSON.stringify(design, (_, v) => (
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v
 ));
 
-function setCurrentName(name) {
+/** Set the saved name, or null for an unsaved design, which gets `suggested` or a new placeholder name. */
+function setCurrentName(name, suggested = null) {
   currentName = name || null;
-  $('design-name').textContent = currentName || 'Untitled';
+  placeholder = currentName ? '' : suggested || placeholderName(app.storage.presetNames());
+  const el = $('design-name');
+  el.textContent = currentName || placeholder;
+  el.classList.toggle('unsaved', !currentName);
   try {
-    if (currentName) localStorage.setItem(`${app.prefix}:current`, currentName);
-    else localStorage.removeItem(`${app.prefix}:current`);
+    for (const [key, value] of [['current', currentName], ['placeholder', placeholder]]) {
+      if (value) localStorage.setItem(`${app.prefix}:${key}`, value);
+      else localStorage.removeItem(`${app.prefix}:${key}`);
+    }
   } catch { /* not critical */ }
 }
 
@@ -69,7 +77,7 @@ function saveAs(name) {
 }
 
 async function saveAsPrompt() {
-  const name = await askName({ title: 'Save design as', value: currentName || '' });
+  const name = await askName({ title: 'Save design as', value: currentName || placeholder });
   if (name) saveAs(name);
 }
 
@@ -169,7 +177,7 @@ function randomizeAll() {
   setCurrentName(null);
 }
 
-/** Open a design from a share link, as a new untitled design. */
+/** Open a design from a share link, as a new unsaved design. */
 export function openShared(design) {
   const open = () => {
     app.store.replace(design);
@@ -192,7 +200,7 @@ function saveFirst({ text, saveLabel }, action) {
   const nameEl = $('save-first-name');
   $('save-first-text').textContent = text;
   $('save-first-save').textContent = saveLabel;
-  nameEl.value = currentName || '';
+  nameEl.value = currentName || placeholder;
   $('save-first-save').disabled = !nameEl.value.trim();
   const dlg = $('save-first-dialog');
   if (!dlg.open) dlg.showModal();
@@ -221,8 +229,12 @@ function initSaveFirst() {
 export function initDesigns(config) {
   app = config;
   let saved = null;
-  try { saved = localStorage.getItem(`${app.prefix}:current`); } catch { /* not critical */ }
-  setCurrentName(saved);
+  let suggested = null;
+  try {
+    saved = localStorage.getItem(`${app.prefix}:current`);
+    suggested = localStorage.getItem(`${app.prefix}:placeholder`);
+  } catch { /* not critical */ }
+  setCurrentName(saved, suggested);
 
   $('design-save').addEventListener('click', saveDesign);
   $('design-save-as').addEventListener('click', saveAsPrompt);
