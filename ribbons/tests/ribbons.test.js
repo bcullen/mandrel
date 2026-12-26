@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bandStops, bandPath, linePoints, curve, seeded } from '../js/geometry.js';
+import { bandStops, bandEnds, bandPath, lengthScale, linePoints, curve, seeded } from '../js/geometry.js';
 import { blendColors } from '../js/color.js';
 import { SEQUENCES } from '../js/palettes.js';
 import { randomDesign } from '../js/random.js';
@@ -51,6 +51,54 @@ test('without outlines each band runs under the next, but not past the ribbon', 
   const over = ribbonBands(ribbon(), { overlap: true });
   assert.notEqual(over[0].d, plain[0].d);
   assert.equal(over[2].d, plain[2].d);
+});
+
+test('steps stagger the ends within their range, and none means none', () => {
+  assert.deepEqual(bandEnds({ bands: 5, steps: 0, seed: 3 }), [1, 1, 1, 1, 1]);
+  assert.deepEqual(bandEnds({ bands: 5, seed: 3 }), [1, 1, 1, 1, 1]);
+  for (let seed = 0; seed < 50; seed++) {
+    const ends = bandEnds({ bands: 12, steps: 0.3, seed });
+    assert.equal(ends.length, 12);
+    assert.ok(ends.every((e) => e >= 0.7 && e <= 1));
+    assert.ok(new Set(ends).size >= 4);
+  }
+});
+
+test('ends are measured along the ribbon', () => {
+  const flat = [st(0, 0, 0, 10), st(35, 0, 35, 10), st(100, 0, 100, 10)];
+  const cut = lengthScale(flat);
+  assert.equal(cut(1), 2);
+  const x = Number(bandPath(flat, 0, 1, cut(0.5)).match(/L([\d.]+)/)[1]);
+  assert.ok(Math.abs(x - 50) < 0.5, `cut at ${x}`);
+  assert.equal(lengthScale([st(5, 5, 5, 5), st(5, 5, 5, 5)])(0.5), 1);
+});
+
+test('fully stepped ribbons still draw something valid', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    for (const overlap of [false, true]) {
+      for (const b of ribbonBands(ribbon({ bands: 12, steps: 1, seed }), { overlap })) {
+        assert.match(b.d, /^M[-\d. CL]+Z$/);
+      }
+    }
+  }
+  const flat = [st(0, 0, 0, 10), st(100, 0, 100, 10)];
+  assert.equal(bandPath(flat, 0, 1, 0), '');
+});
+
+test('without outlines, stepped bands only run under neighbors at least as long', () => {
+  const across = [st(0, 0, 0, 1000), st(500, 0, 500, 1000)]; // y / 1000 is the fraction across
+  const r = ribbon({ stations: across, bands: 12, steps: 0.6 });
+  const [stops, ends] = [bandStops(r), bandEnds(r)];
+  const span = (d) => { const y = d.match(/-?[\d.]+ -?[\d.]+/g).map((p) => Number(p.split(' ')[1])); return [Math.min(...y), Math.max(...y)]; };
+  const plain = ribbonBands(r).map((b) => span(b.d));
+  const over = ribbonBands(r, { overlap: true }).map((b) => span(b.d));
+  let extended = 0;
+  plain.forEach(([lo, hi], k) => {
+    const i = stops.findIndex((s) => Math.abs(s * 1000 - lo) < 0.01);
+    if (over[k][0] < lo - 0.01) { extended++; assert.ok(ends[i - 1] >= ends[i]); }
+    if (over[k][1] > hi + 0.01) { extended++; assert.ok(ends[i + 1] >= ends[i]); }
+  });
+  assert.equal(extended, 11, 'every shared boundary is covered once');
 });
 
 test('blended colors keep the end stops and fill in between', () => {

@@ -1,6 +1,6 @@
 // Random compositions. Ribbons fan out from a hub just off one edge of the canvas, where they pinch
 // together, and sweep across it. A first set covers the whole canvas between them; two or three
-// more curl across on top.
+// more curl across on top, and some designs add one that stops partway, its bands ending in steps.
 import { SCHEMA_VERSION } from './state.js';
 import { SEQUENCES } from './palettes.js';
 
@@ -36,15 +36,15 @@ export function randomDesign(width, height, { rng = Math.random, sequences = SEQ
   let at = randInt(0, palette.colors.length - 1);
 
   /** Edges leave the hub `swirl` degrees off the angles `from` and `to` and curl round to them. */
-  function ribbon(from, to, swirl, { pinch, bands, sway = 0 }) {
+  function ribbon(from, to, swirl, { pinch, bands, sway = 0, length = reach, steps = 0, uneven = [0.5, 0.9] }) {
     const start = { x: hub.x + rand(-0.01, 0.01) * short, y: hub.y + rand(-0.01, 0.01) * short };
     const edge = (angle, side) => STEPS.map((s) => {
       const turn = angle + swirl * (1 - s) ** 1.6 + sway * Math.sin(s * Math.PI * 2);
       const a = turn * RAD;
       const w = side * pinch * (1 - s) / 2; // keeps the pinch from closing to a single point
       return round({
-        x: start.x + Math.cos(a) * reach * s - Math.sin(a) * w,
-        y: start.y + Math.sin(a) * reach * s + Math.cos(a) * w,
+        x: start.x + Math.cos(a) * length * s - Math.sin(a) * w,
+        y: start.y + Math.sin(a) * length * s + Math.cos(a) * w,
       });
     });
     const a = edge(from, -1);
@@ -57,7 +57,8 @@ export function randomDesign(width, height, { rng = Math.random, sequences = SEQ
       id: uid(),
       stations: a.map((p, i) => ({ a: p, b: b[i] })),
       bands,
-      variation: Math.round(rand(0.5, 0.9) * 100) / 100,
+      variation: Math.round(rand(...uneven) * 100) / 100,
+      steps,
       seed: Math.floor(rng() * 0xffffffff),
       colors,
       reverse: rng() < 0.5,
@@ -91,10 +92,29 @@ export function randomDesign(width, height, { rng = Math.random, sequences = SEQ
     });
   });
 
+  // End a ribbon inside the canvas, at the farthest of three random spots so it has room to spread.
+  const stepped = [];
+  if (rng() < 0.6) {
+    const spots = [0, 1, 2].map(() => {
+      const x = rand(0.2, 0.8) * width - hub.x;
+      const y = rand(0.2, 0.8) * height - hub.y;
+      return { angle: Math.atan2(y, x) / RAD, length: Math.hypot(x, y) };
+    });
+    const { angle, length } = spots.reduce((far, s) => (s.length > far.length ? s : far));
+    const half = rand(17, 27);
+    stepped.push(ribbon(angle - half, angle + half, sign() * rand(20, 60), {
+      pinch: rand(0.02, 0.08) * short,
+      bands: randInt(10, 16),
+      length: length * 1.1, // the steps bring the average end back to the spot
+      steps: Math.round(rand(0.15, 0.3) * 100) / 100,
+      uneven: [0.3, 0.6],
+    }));
+  }
+
   return {
     version: SCHEMA_VERSION,
     canvas: { width, height, background: palette.bg },
     outline: { on: true, width: Math.max(0.5, Math.round(short * 0.0008 * 10) / 10), color: '#000000' },
-    ribbons: [...cover, ...over],
+    ribbons: [...cover, ...over, ...stepped],
   };
 }

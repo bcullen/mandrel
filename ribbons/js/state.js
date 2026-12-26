@@ -25,6 +25,7 @@ function sanitizeRibbon(r, i) {
       .map((s) => ({ a: point(s.a), b: point(s.b) })),
     bands: Math.round(clampNum(r.bands, ...LIMITS.bands, 14)),
     variation: clampNum(r.variation, 0, 1, 0.6),
+    steps: clampNum(r.steps, 0, 1, 0),
     seed: Math.floor(clampNum(r.seed, 0, 0xffffffff, 1)),
     colors: colors.length ? colors : SEQUENCES[0].colors.slice(0, 8),
     reverse: !!r.reverse,
