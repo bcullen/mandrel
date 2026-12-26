@@ -11,7 +11,7 @@ import { initColors, syncColors } from './ui/colors.js';
 import { initPointPanel, syncPointPanel } from './ui/point-panel.js';
 import { initMandrelPanel, syncMandrelPanel } from './ui/mandrel-panel.js';
 
-export { markPristine } from './ui/designs.js';
+export { markPristine, openShared } from './ui/designs.js';
 
 const GROUPS_KEY = 'mandrel:groups';
 

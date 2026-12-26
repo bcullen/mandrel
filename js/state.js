@@ -6,6 +6,9 @@ export const SCHEMA_VERSION = 1;
 const HISTORY_LIMIT = 100;
 const COALESCE_MS = 1000;
 const HEX = /^#[0-9a-f]{6}$/i;
+// Ids end up in the editor's markup, so untrusted ones must be plain.
+const ID = /^[\w-]{1,40}$/;
+const validId = (id) => typeof id === 'string' && ID.test(id);
 /** Range of a point's width scale in perspective mode (5%–400%). */
 export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 4;
@@ -254,19 +257,19 @@ export function unwrapAll(b) {
   for (const p of b.points) delete p.wrap;
 }
 
-/** Validate untrusted input (localStorage, presets) into a well-formed design. */
+/** Validate untrusted input (localStorage, presets, share links) into a well-formed design. */
 export function sanitizeDesign(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const c = src.canvas || {};
   const width = Math.round(clampNum(c.width, 50, 8000, 1600));
   const height = Math.round(clampNum(c.height, 50, 8000, 900));
   const background = c.background === 'transparent' || HEX.test(c.background) ? c.background : '#f6ecd9';
-  const bundles = (Array.isArray(src.bundles) ? src.bundles : []).map((b, i) => {
+  const bundles = (Array.isArray(src.bundles) ? src.bundles : []).filter((b) => b && typeof b === 'object').map((b, i) => {
     const points = (Array.isArray(b.points) ? b.points : [])
       .filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
       .map((p) => ({
-        x: Number(p.x),
-        y: Number(p.y),
+        x: clampNum(p.x, -100000, 100000, 0),
+        y: clampNum(p.y, -100000, 100000, 0),
         corner: {
           type: p.corner?.type === 'angle' ? 'angle' : 'round',
           radius: clampNum(p.corner?.radius, 0, 5000, 40),
@@ -280,7 +283,7 @@ export function sanitizeDesign(raw) {
     const colors = (Array.isArray(b.colors) ? b.colors : []).filter((x) => HEX.test(x));
     const name = typeof b.name === 'string' ? b.name.trim().slice(0, 60) : '';
     return {
-      id: typeof b.id === 'string' && b.id ? b.id : `b${i}${Math.random().toString(36).slice(2, 7)}`,
+      id: validId(b.id) ? b.id : `b${i}${Math.random().toString(36).slice(2, 7)}`,
       ...(name ? { name } : {}),
       ...(b.hidden === true ? { hidden: true } : {}),
       lineCount,
@@ -311,7 +314,7 @@ export function sanitizeDesign(raw) {
   const mandrels = (Array.isArray(src.mandrels) ? src.mandrels : [])
     .filter((m) => m && Number.isFinite(Number(m.x)) && Number.isFinite(Number(m.y)))
     .map((m, i) => {
-      let id = typeof m.id === 'string' && m.id ? m.id : `m${i}${Math.random().toString(36).slice(2, 7)}`;
+      let id = validId(m.id) ? m.id : `m${i}${Math.random().toString(36).slice(2, 7)}`;
       while (mids.has(id)) id += 'x';
       mids.add(id);
       return {

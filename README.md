@@ -11,7 +11,7 @@ https://bcullen.github.io/mandrel/
 
 - Starts from a random design (3–6 lines per bundle, curated retro palettes).
 - The screen has four parts:
-  - **Top bar**, for the design as a whole: the Designs menu (Save, Save as, Open saved designs), undo and redo, the canvas size (click it to see the canvas's settings), **Randomize all**, and **Export**.
+  - **Top bar**, for the design as a whole: the Designs menu (Save, Save as, Open saved designs), undo and redo, the canvas size (click it to see the canvas's settings), **Randomize all**, the share link button, and **Export**.
   - **Tool rail**, left of the canvas: the **Select** (V), **Pen** (P), **Point** (A), **Mandrel** (M) and **Hand** (H) tools, then flip and rotate for the selected bundle, and **?** for the keyboard shortcuts.
   - **Status bar**, under the canvas: the tool, a short hint for what's selected, and the keys that apply right now.
   - **Sidebar**: **Layers** on top, then the settings for whatever is selected (a bundle, its selected turn, a mandrel, the vanishing point, or, with nothing selected, the canvas). Its groups (Lines, Colors, Perspective, Options) open and close, and remember how you left them.
@@ -42,6 +42,7 @@ https://bcullen.github.io/mandrel/
   - Moving, flipping or rotating the whole bundle carries its mandrels with it. If another bundle also uses a mandrel, the mandrel stays put and the moved bundle lets go of it.
   - Mandrels are guides: they are saved with the design but not exported. Deleting one keeps the shapes of the bundles wrapped round it.
 - Export: download an `.svg` file, or copy the SVG code. Hidden bundles and mandrels are left out.
+- Share: the link button beside **Export** (or **Copy share link** in the Export menu) copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([js/share.js](js/share.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
 - Your current design is autosaved in the browser. Save named designs from the Designs menu; *Open saved designs* lists them with previews, to open, rename or delete.
 
 ## Run locally
