@@ -42,8 +42,21 @@ https://bcullen.github.io/mandrel/
   - Moving, flipping or rotating the whole bundle carries its mandrels with it. If another bundle also uses a mandrel, the mandrel stays put and the moved bundle lets go of it.
   - Mandrels are guides: they are saved with the design but not exported. Deleting one keeps the shapes of the bundles wrapped round it.
 - Export: download an `.svg` file, or copy the SVG code. Hidden bundles and mandrels are left out.
-- Share: the link button beside **Export** (or **Copy share link** in the Export menu) copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([js/share.js](js/share.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
+- Share: the link button beside **Export** (or **Copy share link** in the Export menu) copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([js/shared/link.js](js/shared/link.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
 - Your current design is autosaved in the browser. Save named designs from the Designs menu; *Open saved designs* lists them with previews, to open, rename or delete.
+
+## Ribbons
+
+A second generator, at https://bcullen.github.io/mandrel/ribbons/, for wide flowing ribbons cut into many touching bands of color. Each app links to the other in its top bar. They keep separate saved designs, but share your saved palettes and light or dark theme.
+
+- **Randomize all** makes a composition of overlapping ribbons that fan out from a point just off the canvas.
+- Click a ribbon to select it, and drag it to move it. A ribbon has 2–8 **stations** along its length, each with a round handle on either edge and a square one that moves both. **Double-click** the ribbon to add a station; **Delete** removes the selected one.
+- For each station: its width (0 pinches the ribbon to a point), and **Twist here**, which turns the ribbon over.
+- For each ribbon: the number of bands, how uneven their widths are, how far apart they stop at the end of the ribbon (**Stepped end**), and up to 24 colors that are blended across the bands. **Reshuffle** picks new widths and steps.
+- With nothing selected: canvas size, background, and the outline round every band.
+- Ribbons often run well past the canvas. **−** shows more of the space around it, to reach their far ends; **0** goes back.
+
+Its code is in [ribbons/js/](ribbons/js/); what the two apps share is in [js/shared/](js/shared/) and [css/base.css](css/base.css).
 
 ## Run locally
 

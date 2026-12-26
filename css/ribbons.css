@@ -1,0 +1,10 @@
+/* Ribbons' own styles, on top of base.css. */
+#art [id^="ribbon-"] { cursor: pointer; }
+.ribbon-outline { fill: none; stroke: var(--select); pointer-events: none; }
+.cross-line { fill: none; stroke: var(--select); pointer-events: none; opacity: .8; }
+.handle { fill: #fff; stroke: var(--select); cursor: grab; }
+.handle.grip-handle { cursor: move; }
+.handle.active { fill: var(--select); stroke: #fff; }
+#stage.dragging, #stage.dragging * { cursor: grabbing; }
+.grp.station { background: var(--select-soft); }
+.grp.station .grp-head { padding: 10px 14px; font-weight: 600; }

@@ -60,22 +60,29 @@ export function bandEnds({ bands, variation = 0, steps = 0, seed }) {
 /** The points of the line at fraction `t` across the ribbon (0 is edge a, 1 is edge b). */
 export const linePoints = (stations, t) => stations.map((s) => mix(s.a, s.b, t));
 
-/** Cubic segments [p1, c1, c2, p2] of the smooth curve through `pts` (uniform Catmull-Rom). */
-export function curve(pts) {
-  const out = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] || pts[i];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[i + 2] || p2;
-    out.push([
-      p1,
-      { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 },
-      { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 },
-      p2,
-    ]);
-  }
-  return out;
+/**
+ * How much of the curve's run each segment gets: the square root of how far apart its stations are
+ * (centripetal Catmull-Rom), so stations close together don't make the curve double back. The whole
+ * ribbon shares them, which is what keeps every line an exact blend of the edges.
+ */
+function intervals(stations) {
+  const far = (p, q) => Math.hypot(q.x - p.x, q.y - p.y);
+  return stations.slice(1).map((s, i) =>
+    Math.max(1e-3, Math.sqrt((far(stations[i].a, s.a) + far(stations[i].b, s.b)) / 2)));
+}
+
+/** The smooth line at fraction `t` across the ribbon, as cubic segments [p1, c1, c2, p2]. */
+export function ribbonLine(stations, t) {
+  const pts = linePoints(stations, t);
+  const gaps = intervals(stations);
+  const slope = (i, k) => (pts[i + 1][k] - pts[i][k]) / gaps[i];
+  const tangent = (i, k) => {
+    if (i === 0) return slope(0, k) / 2;
+    if (i === pts.length - 1) return slope(i - 1, k) / 2;
+    return (slope(i - 1, k) * gaps[i] + slope(i, k) * gaps[i - 1]) / (gaps[i - 1] + gaps[i]);
+  };
+  const handle = (i, reach) => ({ x: pts[i].x + (tangent(i, 'x') * reach) / 3, y: pts[i].y + (tangent(i, 'y') * reach) / 3 });
+  return gaps.map((gap, i) => [pts[i], handle(i, gap), handle(i + 1, -gap), pts[i + 1]]);
 }
 
 /** The first part of a cubic segment, up to `t` (de Casteljau). */
@@ -100,7 +107,7 @@ const SAMPLES = 24; // per segment
 /** Turns a fraction of the ribbon's length, measured down its middle, into a place for `cutAt`. */
 export function lengthScale(stations) {
   const lengths = [0];
-  const segments = curve(linePoints(stations, 0.5));
+  const segments = ribbonLine(stations, 0.5);
   for (const s of segments) {
     let prev = s[0];
     for (let i = 1; i <= SAMPLES; i++) {
@@ -121,6 +128,13 @@ export function lengthScale(stations) {
 
 const n = (v) => String(Math.round(v * 100) / 100 || 0); // `|| 0` turns -0 into 0
 const pt = (p) => `${n(p.x)} ${n(p.y)}`;
+
+/** The point at `at` along the ribbon (1.5 is halfway along the second segment), fraction `t` across. */
+export function pointAt(stations, t, at) {
+  const segments = ribbonLine(stations, t);
+  const k = Math.max(0, Math.min(Math.floor(at), segments.length - 1));
+  return firstPart(segments[k], Math.min(1, Math.max(0, at - k)))[3];
+}
 
 /** Direction and speed of travel at `t` on a cubic segment. */
 function velocity([p1, c1, c2, p2], t) {
@@ -162,7 +176,7 @@ const MAX_SPREAD = Math.PI / 3; // to either side of the middle
  * It starts and finishes on the edges themselves, and is hollow where the edges close in.
  */
 function roundedEnd(stations, end) {
-  const edges = [0, 1].map((t) => curve(linePoints(stations, t)));
+  const edges = [0, 1].map((t) => ribbonLine(stations, t));
   const [a, b] = edges.map((e) => cutAt(e, end).at(-1)[3]);
   const [va, vb] = edges.map((e) => velocityAt(e, end));
   const across = { x: b.x - a.x, y: b.y - a.y };
@@ -179,7 +193,7 @@ function roundedEnd(stations, end) {
 export function bandPath(stations, from, to, end = stations.length - 1) {
   if (end < 1e-6) return ''; // nothing left of it
   const out = roundedEnd(stations, end);
-  const line = (t) => cutPast(curve(linePoints(stations, t)), end, out(t));
+  const line = (t) => cutPast(ribbonLine(stations, t), end, out(t));
   const there = line(from);
   const back = line(to).reverse();
   if (!there.length || !back.length) return '';

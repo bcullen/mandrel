@@ -76,3 +76,19 @@ export function createLinks({ sanitize, isEmpty, withinLimits }) {
 
 /** The encoded design in a URL fragment, or null when it isn't a share link. */
 export const sharedFromHash = (hash) => (hash.startsWith('#d=') ? hash.slice(3) : null);
+
+/**
+ * The design in the address bar's share link, or null when there is none or `decode` can't read it
+ * (then `onBad` is called). Clears the link, so a reload keeps later edits.
+ */
+export async function takeShared(decode, onBad) {
+  const code = sharedFromHash(location.hash);
+  if (code === null) return null;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  try {
+    return await decode(code);
+  } catch {
+    onBad();
+    return null;
+  }
+}

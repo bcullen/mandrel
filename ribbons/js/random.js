@@ -118,3 +118,9 @@ export function randomDesign(width, height, { rng = Math.random, sequences = SEQ
     ribbons: [...cover, ...over, ...stepped],
   };
 }
+
+/** One more ribbon for `design`, with colors from the sequence its others use when there is one. */
+export function randomRibbon({ canvas, ribbons }) {
+  const own = SEQUENCES.find((s) => ribbons.some((r) => r.colors.every((c) => s.colors.includes(c))));
+  return randomDesign(canvas.width, canvas.height, own ? { sequences: [own] } : {}).ribbons.at(-1);
+}

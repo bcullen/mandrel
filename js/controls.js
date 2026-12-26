@@ -3,6 +3,7 @@
 // a bundle (with its selected turn pinned at the top), or, with nothing selected, the canvas.
 import * as store from './state.js';
 import { $, setSyncAll, bundleLabel } from './ui/common.js';
+import { initGroups } from './shared/dom.js';
 import { initTopbar, syncTopbar } from './ui/topbar.js';
 import { initCanvasPanel, syncCanvasPanel } from './ui/canvas-panel.js';
 import { initLayers, syncLayers, inspectorKind } from './ui/layers.js';
@@ -12,21 +13,6 @@ import { initPointPanel, syncPointPanel } from './ui/point-panel.js';
 import { initMandrelPanel, syncMandrelPanel } from './ui/mandrel-panel.js';
 
 export { markPristine, openShared } from './ui/designs.js';
-
-const GROUPS_KEY = 'mandrel:groups';
-
-/** Remember which inspector groups are open or closed between visits. */
-function initGroups() {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(GROUPS_KEY)) || {}; } catch { /* defaults */ }
-  for (const el of document.querySelectorAll('details.grp')) {
-    if (el.id in saved) el.open = !!saved[el.id];
-    el.addEventListener('toggle', () => {
-      saved[el.id] = el.open;
-      try { localStorage.setItem(GROUPS_KEY, JSON.stringify(saved)); } catch { /* not critical */ }
-    });
-  }
-}
 
 function sync() {
   const design = store.getDesign();
@@ -67,7 +53,7 @@ export function initControls() {
   initColors();
   initPointPanel();
   initMandrelPanel();
-  initGroups();
+  initGroups('mandrel:groups');
   store.subscribe(sync);
   sync();
 }

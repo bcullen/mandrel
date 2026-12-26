@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bandStops, bandEnds, bandPath, lengthScale, linePoints, curve, seeded } from '../js/geometry.js';
+import { bandStops, bandEnds, bandPath, lengthScale, ribbonLine, seeded } from '../js/geometry.js';
 import { blendColors } from '../js/color.js';
 import { SEQUENCES } from '../js/palettes.js';
 import { randomDesign } from '../js/random.js';
@@ -32,7 +32,7 @@ test('no variation gives equal bands', () => {
 });
 
 test('a line across the ribbon is an exact blend of its edges, through pinches and twists', () => {
-  const [a, b, mid] = [0, 1, 0.3].map((t) => curve(linePoints(stations, t)));
+  const [a, b, mid] = [0, 1, 0.3].map((t) => ribbonLine(stations, t));
   for (let i = 0; i < 3; i++) for (const t of [0, 0.25, 0.6, 1]) for (const k of ['x', 'y']) {
     assert.ok(Math.abs(at(mid[i], t, k) - (0.7 * at(a[i], t, k) + 0.3 * at(b[i], t, k))) < 1e-9);
   }
@@ -138,14 +138,14 @@ test('random designs are well-formed, repeatable and cover the canvas', () => {
     }
     return hit;
   };
-  const trace = (pts) => curve(pts).flatMap((c) => Array.from({ length: 16 }, (_, i) => ({ x: at(c, i / 15, 'x'), y: at(c, i / 15, 'y') })));
+  const trace = (list, t) => ribbonLine(list, t).flatMap((c) => Array.from({ length: 16 }, (_, i) => ({ x: at(c, i / 15, 'x'), y: at(c, i / 15, 'y') })));
   let bare = 0;
   let total = 0;
   for (let seed = 0; seed < 150; seed++) {
     const [w, h] = [[1200, 1400], [1600, 900], [800, 2400]][seed % 3];
     const d = randomDesign(w, h, { rng: seeded(seed) });
     assert.deepEqual(sanitizeDesign(d), d);
-    const shapes = d.ribbons.map((r) => [...trace(linePoints(r.stations, 0)), ...trace(linePoints(r.stations, 1)).reverse()]);
+    const shapes = d.ribbons.map((r) => [...trace(r.stations, 0), ...trace(r.stations, 1).reverse()]);
     for (let i = 0.5; i < 20; i++) for (let j = 0.5; j < 20; j++) {
       total++;
       if (!shapes.some((s) => inside(s, (w * i) / 20, (h * j) / 20))) bare++;

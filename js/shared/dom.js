@@ -65,3 +65,16 @@ export function syncSlider(range, num, v) {
 export function setChecked(buttons, on) {
   for (const btn of buttons) btn.setAttribute('aria-checked', String(btn === on));
 }
+
+/** Remember which inspector groups are open or closed between visits, under `key`. */
+export function initGroups(key) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch { /* defaults */ }
+  for (const el of document.querySelectorAll('details.grp')) {
+    if (el.id in saved) el.open = !!saved[el.id];
+    el.addEventListener('toggle', () => {
+      saved[el.id] = el.open;
+      try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* not critical */ }
+    });
+  }
+}

@@ -7,7 +7,7 @@ export const SCHEMA_VERSION = 1;
 export const LIMITS = Object.freeze({ stations: [2, 8], bands: [1, 40], colors: 24, outline: [0.1, 20] });
 
 const FAR = 100000;
-const DEFAULT_CANVAS = { width: 1200, height: 1400 };
+export const DEFAULT_CANVAS = { width: 1200, height: 1500 };
 
 const finite = (p) => p && typeof p === 'object' && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y));
 const point = (p) => ({ x: clampNum(p.x, -FAR, FAR, 0), y: clampNum(p.y, -FAR, FAR, 0) });
@@ -70,3 +70,5 @@ export const {
     return ui.stationIndex != null && !r.stations[ui.stationIndex] ? { ...ui, stationIndex: null } : ui;
   },
 });
+
+export const selectedRibbon = () => getDesign()?.ribbons.find((r) => r.id === getUI().ribbonId) || null;
