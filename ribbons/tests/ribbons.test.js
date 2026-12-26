@@ -40,10 +40,10 @@ test('a line across the ribbon is an exact blend of its edges, through pinches a
 
 test('neighboring bands share their boundary', () => {
   // The far side of one band is drawn backwards; its control points are the next one's near side.
-  const nums = (d) => d.match(/-?[\d.]+ -?[\d.]+/g);
-  const [first, second] = ribbonBands(ribbon()).map((b) => nums(b.d));
-  const len = 3 * (stations.length - 1) + 1;
-  assert.deepEqual(first.slice(len).reverse(), second.slice(0, len));
+  // (after the Q's own control point).
+  const sides = (d) => d.split('Q').map((part) => part.match(/-?[\d.]+ -?[\d.]+/g));
+  const [first, second] = ribbonBands(ribbon()).map((b) => sides(b.d));
+  assert.deepEqual(first[1].slice(1).reverse(), second[0]);
 });
 
 test('without outlines each band runs under the next, but not past the ribbon', () => {
@@ -68,16 +68,34 @@ test('ends are measured along the ribbon', () => {
   const flat = [st(0, 0, 0, 10), st(35, 0, 35, 10), st(100, 0, 100, 10)];
   const cut = lengthScale(flat);
   assert.equal(cut(1), 2);
-  const x = Number(bandPath(flat, 0, 1, cut(0.5)).match(/L([\d.]+)/)[1]);
+  const x = Number(bandPath(flat, 0, 1, cut(0.5)).match(/Q[-\d.]+ [-\d.]+ ([\d.]+)/)[1]);
   assert.ok(Math.abs(x - 50) < 0.5, `cut at ${x}`);
   assert.equal(lengthScale([st(5, 5, 5, 5), st(5, 5, 5, 5)])(0.5), 1);
+});
+
+test('ends are rounded about the point the ribbon fans out from', () => {
+  const deg = Math.PI / 180;
+  const ray = (angle, d) => ({ x: d * Math.cos(angle * deg), y: d * Math.sin(angle * deg) });
+  const ends = (list, end) => [0, 0.2, 0.5, 0.9].map((t) => {
+    const [, x, y] = bandPath(list, t, 1, end).split('Q')[0].match(/(-?[\d.]+) (-?[\d.]+)$/);
+    return Math.hypot(x, y);
+  });
+  for (const [from, to] of [[-30, 30], [30, -30], [10, 60]]) {
+    const fan = [100, 200, 300].map((d) => ({ a: ray(from, d), b: ray(to, d) }));
+    // Partway along, and at the very end, where it has to reach past the last station.
+    for (const [end, radius] of [[1, 200], [2, 300]]) {
+      for (const d of ends(fan, end)) assert.ok(Math.abs(d - radius) < 0.5, `${d} is not ${radius}`);
+    }
+    // Closing in instead: hollow, but still about the same point.
+    for (const d of ends(fan.toReversed(), 1)) assert.ok(Math.abs(d - 200) < 0.5, `${d} is not 200`);
+  }
 });
 
 test('fully stepped ribbons still draw something valid', () => {
   for (let seed = 0; seed < 50; seed++) {
     for (const overlap of [false, true]) {
       for (const b of ribbonBands(ribbon({ bands: 12, steps: 1, seed }), { overlap })) {
-        assert.match(b.d, /^M[-\d. CL]+Z$/);
+        assert.match(b.d, /^M[-\d. CQ]+Z$/);
       }
     }
   }

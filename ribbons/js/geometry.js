@@ -122,14 +122,73 @@ export function lengthScale(stations) {
 const n = (v) => String(Math.round(v * 100) / 100 || 0); // `|| 0` turns -0 into 0
 const pt = (p) => `${n(p.x)} ${n(p.y)}`;
 
+/** Direction and speed of travel at `t` on a cubic segment. */
+function velocity([p1, c1, c2, p2], t) {
+  const along = (k) => 3 * ((1 - t) ** 2 * (c1[k] - p1[k]) + 2 * (1 - t) * t * (c2[k] - c1[k]) + t ** 2 * (p2[k] - c2[k]));
+  return { x: along('x'), y: along('y') };
+}
+
+function velocityAt(segments, at) {
+  const k = Math.min(Math.floor(at), segments.length - 1);
+  return velocity(segments[k], at - k);
+}
+
+/** `segments` up to `distance` past the place `at` (before it when negative), going straight on past the end. */
+function cutPast(segments, at, distance) {
+  const STEPS = 12;
+  const step = distance / STEPS;
+  for (let i = 0; i < STEPS; i++) {
+    const v = velocityAt(segments, at);
+    const speed = Math.hypot(v.x, v.y);
+    if (speed < 1e-6) break;
+    const next = at + step / speed;
+    if (next > segments.length) {
+      const [, , , p] = segments[segments.length - 1];
+      const e = velocityAt(segments, segments.length);
+      const k = (step * (STEPS - i) - (segments.length - at) * speed) / (Math.hypot(e.x, e.y) || Infinity);
+      const to = (f) => ({ x: p.x + e.x * k * f, y: p.y + e.y * k * f });
+      return [...segments, [p, to(1 / 3), to(2 / 3), to(1)]];
+    }
+    at = Math.max(0, next);
+  }
+  return cutAt(segments, at);
+}
+
+const MAX_SPREAD = Math.PI / 3; // to either side of the middle
+
+/**
+ * How far the ribbon's rounded end stands out past a straight cut at `end`, for each fraction across
+ * it. The end is an arc centered where the ribbon's edges would meet, so it is square to every band.
+ * It starts and finishes on the edges themselves, and is hollow where the edges close in.
+ */
+function roundedEnd(stations, end) {
+  const edges = [0, 1].map((t) => curve(linePoints(stations, t)));
+  const [a, b] = edges.map((e) => cutAt(e, end).at(-1)[3]);
+  const [va, vb] = edges.map((e) => velocityAt(e, end));
+  const across = { x: b.x - a.x, y: b.y - a.y };
+  const angle = Math.atan2(va.x * vb.y - va.y * vb.x, va.x * vb.x + va.y * vb.y) / 2;
+  // Positive when the edges spread apart, whichever side edge b is on.
+  const side = Math.sign((va.x + vb.x) * across.y - (va.y + vb.y) * across.x);
+  const half = Math.min(MAX_SPREAD, Math.max(-MAX_SPREAD, angle * side));
+  if (Math.abs(half) < 1e-4) return () => 0;
+  const radius = Math.hypot(across.x, across.y) / 2 / Math.sin(half);
+  return (t) => radius * (1 - Math.cos(half) * Math.hypot(1, (2 * t - 1) * Math.tan(half)));
+}
+
 /** SVG path data for the part of the ribbon between fractions `from` and `to`, cut off at `end`. */
 export function bandPath(stations, from, to, end = stations.length - 1) {
   if (end < 1e-6) return ''; // nothing left of it
-  const there = cutAt(curve(linePoints(stations, from)), end);
-  const back = cutAt(curve(linePoints(stations, to)), end).reverse();
+  const out = roundedEnd(stations, end);
+  const line = (t) => cutPast(curve(linePoints(stations, t)), end, out(t));
+  const there = line(from);
+  const back = line(to).reverse();
+  if (!there.length || !back.length) return '';
+  // The end's curve passes through its own middle point.
+  const [p, q, m] = [there.at(-1)[3], back[0][3], line((from + to) / 2).at(-1)?.[3]];
+  const bend = m ? { x: 2 * m.x - (p.x + q.x) / 2, y: 2 * m.y - (p.y + q.y) / 2 } : mix(p, q, 0.5);
   return `M${pt(there[0][0])}`
-    + there.map(([, c1, c2, p]) => `C${pt(c1)} ${pt(c2)} ${pt(p)}`).join('')
-    + `L${pt(back[0][3])}`
-    + back.map(([p, c1, c2]) => `C${pt(c2)} ${pt(c1)} ${pt(p)}`).join('')
+    + there.map(([, c1, c2, e]) => `C${pt(c1)} ${pt(c2)} ${pt(e)}`).join('')
+    + `Q${pt(bend)} ${pt(q)}`
+    + back.map(([e, c1, c2]) => `C${pt(c2)} ${pt(c1)} ${pt(e)}`).join('')
     + 'Z';
 }
