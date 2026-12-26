@@ -57,11 +57,11 @@ export function sanitizeDesign(raw) {
   };
 }
 
-// stationIndex: the selected station of the selected ribbon.
+// tool: 'select' or 'hand' (move every ribbon as one). stationIndex: the selected station of the selected ribbon.
 export const {
   getDesign, getUI, canUndo, canRedo, subscribe, init, update, replace, setUI, undo, redo,
 } = createStore({
-  ui: { ribbonId: null, stationIndex: null },
+  ui: { tool: 'select', ribbonId: null, stationIndex: null },
   sanitize: sanitizeDesign,
   selectFor: () => ({ ribbonId: null, stationIndex: null }),
   fixUI: (ui, design) => {

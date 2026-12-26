@@ -186,7 +186,7 @@ test('the store undoes edits and drops selections that are gone', () => {
   store.init({ ribbons: [ribbon()] });
   store.setUI({ ribbonId: 'r', stationIndex: 3 });
   store.update((d) => { d.ribbons[0].stations.pop(); });
-  assert.deepEqual(store.getUI(), { ribbonId: 'r', stationIndex: null });
+  assert.deepEqual(store.getUI(), { tool: 'select', ribbonId: 'r', stationIndex: null });
   store.replace({ ribbons: [] });
   assert.equal(store.getUI().ribbonId, null);
   store.undo();

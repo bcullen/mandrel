@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="apple-touch-icon" href="../favicon.png">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="apple-touch-icon" href="favicon.png">
   <title>Ribbons — Flowing Band SVG Generator</title>
   <meta name="description" content="Generate SVG artwork of flowing, many-banded ribbons in the browser.">
   <link rel="stylesheet" href="../css/base.css">
@@ -24,7 +24,7 @@
     <!-- Top bar: the design as a whole (file, history, canvas, export). -->
     <header class="topbar">
       <div class="brand">
-        <img src="../favicon.svg" width="22" height="22" alt="">
+        <img src="favicon.svg" width="22" height="22" alt="">
         <h1>Ribbons</h1>
       </div>
       <a class="app-link" href="../" title="Retro parallel-line generator">Mandrel</a>
@@ -68,8 +68,11 @@
       </div>
     </header>
 
-    <!-- View controls, plus transforms of the selected ribbon. -->
+    <!-- Tools and view controls, plus transforms of the selected ribbon. -->
     <nav class="rail" aria-label="Tools">
+      <button class="tool" data-tool="select" aria-pressed="true" title="Select (V)" aria-label="Select tool (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.2 1.6L10 19z"/></svg></button>
+      <button class="tool" data-tool="hand" aria-pressed="false" title="Hand: drag to move all ribbons as one (H)" aria-label="Hand tool (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg></button>
+      <span class="rail-sep" aria-hidden="true"></span>
       <button class="tool" id="zoom-out" title="See more around the canvas (−)" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6"/></svg></button>
       <button class="tool" id="zoom-in" title="Zoom back in (+)" aria-label="Zoom in" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/></svg></button>
       <span class="rail-sep" aria-hidden="true"></span>
@@ -270,9 +273,12 @@
     <dl class="keys">
       <dt><kbd>Click</kbd></dt><dd>Select a ribbon; drag it to move it</dd>
       <dt><kbd>Double-click</kbd></dt><dd>Add a station to the selected ribbon</dd>
+      <dt><kbd>V</kbd></dt><dd>Select tool</dd>
+      <dt><kbd>H</kbd></dt><dd>Hand tool: drag anywhere to move all ribbons as one (<kbd>Shift</kbd> keeps it horizontal or vertical)</dd>
+      <dt><kbd>Space</kbd></dt><dd>Hold for the Hand tool; let go to go back to Select</dd>
       <dt><kbd>←↑→↓</kbd></dt><dd>Nudge the selected station or ribbon (<kbd>Shift</kbd> ×10)</dd>
       <dt><kbd>⌫</kbd></dt><dd>Delete the selected station or ribbon</dd>
-      <dt><kbd>Esc</kbd></dt><dd>Deselect the station, then the ribbon</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Back to Select, then deselect the station, then the ribbon</dd>
       <dt><kbd>Shift</kbd></dt><dd>While dragging: keep to 45° directions</dd>
       <dt><kbd>Alt</kbd></dt><dd>While dragging: snap to the 20px grid</dd>
       <dt><kbd>−</kbd><kbd>+</kbd></dt><dd>See more around the canvas, or less (<kbd>0</kbd> resets)</dd>
