@@ -25,7 +25,9 @@ export function initTopbar() {
 
   $('download').addEventListener('click', () => downloadSVG(store.getDesign()));
   $('copy').addEventListener('click', () => copySVG(store.getDesign()));
-  $('copy-link').addEventListener('click', () => copyShareLink(store.getDesign()));
+  for (const id of ['copy-link', 'share-btn']) {
+    $(id).addEventListener('click', () => copyShareLink(store.getDesign()));
+  }
 
   // The canvas button deselects everything, which shows the canvas's settings.
   $('canvas-chip').addEventListener('click', () => {
