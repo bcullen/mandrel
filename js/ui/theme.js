@@ -29,7 +29,10 @@ export function initTheme() {
       if (next === (media.matches ? 'dark' : 'light')) localStorage.removeItem(KEY);
       else localStorage.setItem(KEY, next);
     } catch { /* not critical */ }
-    apply(next);
+    // Cross-fade where the browser can.
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.startViewTransition(() => apply(next));
+    } else apply(next);
   });
   media.addEventListener('change', (e) => {
     if (!saved()) apply(e.matches ? 'dark' : 'light');

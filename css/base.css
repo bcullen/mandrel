@@ -24,6 +24,9 @@
   --frame: rgba(0, 0, 0, .35);
   --shadow: rgba(0, 0, 0, .18);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23071A33' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --ease: cubic-bezier(.4, 0, .2, 1);
+  --fast: .15s;             /* hover and pressed states */
+  --slow: .22s;             /* things that open, close or appear */
   color-scheme: light;
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
@@ -52,6 +55,7 @@
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23d5dce4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
+@media (prefers-reduced-motion: reduce) { :root { --fast: 0s; --slow: 0s; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--ui-bg); }
@@ -78,7 +82,7 @@ a:hover, a:focus { color: var(--select); text-decoration: underline; }
   stroke-linecap: round; stroke-linejoin: round; flex: none;
 }
 svg .dots { stroke-width: 2.6; }
-svg.chev { width: 14px; height: 14px; transition: transform .12s; }
+svg.chev { width: 14px; height: 14px; transition: transform var(--slow) var(--ease); }
 
 /* Buttons */
 button { font: inherit; color: var(--ink); }
@@ -216,6 +220,14 @@ kbd {
 .grp > summary::-webkit-details-marker { display: none; }
 .grp > summary:hover { background: var(--hover-soft); }
 .grp:not([open]) > summary .chev { transform: rotate(-90deg); }
+/* Groups ease open and closed. A grid row can go from 0fr to 1fr, where a height can't go to auto in
+   every browser. `ui-ready` is set once the remembered groups are in place, so loading doesn't animate. */
+.grp::details-content { display: grid; grid-template-rows: minmax(0, 0fr); overflow: hidden; opacity: 0; }
+.grp[open]::details-content { grid-template-rows: minmax(0, 1fr); opacity: 1; }
+.grp > .grp-body { align-self: start; }
+.ui-ready .grp::details-content {
+  transition: grid-template-rows var(--slow) var(--ease), opacity var(--slow) var(--ease), content-visibility var(--slow) allow-discrete;
+}
 .grp .meta { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grp-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .switch { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 400; font-size: 12px; color: var(--muted); cursor: pointer; }
@@ -284,9 +296,10 @@ p.small { margin: 0; }
 .madeby .gh-link:hover, .madeby .gh-link:focus-visible { color: var(--ink); }
 
 .toasts { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 60; pointer-events: none; }
-.toast { background: var(--ink); color: var(--on-ink); padding: 8px 14px; border-radius: 8px; box-shadow: 0 4px 16px var(--shadow); transition: opacity .35s; }
+.toast { background: var(--ink); color: var(--on-ink); padding: 8px 14px; border-radius: 8px; box-shadow: 0 4px 16px var(--shadow); transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease); }
 .toast-error { background: #b3261e; color: #fff; }
 .toast.leaving { opacity: 0; }
+@starting-style { .toast { opacity: 0; transform: translateY(8px); } }
 
 /* Dialogs */
 .dialog { width: min(380px, calc(100vw - 32px)); padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--bar); color: var(--ink); box-shadow: 0 12px 40px var(--shadow); }
@@ -306,6 +319,38 @@ p.small { margin: 0; }
 .keys { margin: 12px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: baseline; }
 .keys dt { display: flex; gap: 4px; justify-content: flex-end; }
 .keys dd { margin: 0; }
+
+/* Motion. The canvas has none, so what's drawn there always keeps up with the pointer. */
+.btn, .mini, .tool, .segmented button, .menu [role="menuitem"], .layer-select, .pal-apply, .grp > summary, .status-mode, a {
+  transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease), opacity var(--fast) var(--ease);
+}
+
+/* Menus and dialogs fade and slide, and stay displayed until they have finished closing. */
+.menu, .dialog {
+  transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease),
+    display var(--slow) allow-discrete, overlay var(--slow) allow-discrete;
+}
+.menu[hidden] { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+@starting-style { .menu { opacity: 0; transform: translateY(-6px); } }
+/* Placed here rather than by the browser, which only centers a dialog until it starts to close. */
+.dialog { position: fixed; inset: 0; margin: auto; max-height: calc(100% - 32px); }
+.dialog:not([open]) { opacity: 0; transform: translateY(10px); pointer-events: none; }
+@starting-style { .dialog[open] { opacity: 0; transform: translateY(10px); } }
+.dialog::backdrop {
+  opacity: 0; transition: opacity var(--slow) var(--ease), display var(--slow) allow-discrete, overlay var(--slow) allow-discrete;
+}
+.dialog[open]::backdrop { opacity: 1; }
+@starting-style { .dialog[open]::backdrop { opacity: 0; } }
+
+/* Settings fade in when the selection changes. They go at once, so old and new are never both there. */
+.ui-ready :is(.panel, .head-actions, .grp, .grp-body > *) { transition: opacity var(--slow) var(--ease); }
+@starting-style { .ui-ready :is(.panel, .head-actions, .grp, .grp-body > *) { opacity: 0; } }
+
+/* Switching theme cross-fades the page (js/ui/theme.js). */
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: var(--slow); animation-timing-function: var(--ease);
+}
 
 /* Narrow screens: tools along the top of the canvas, sidebar below it. */
 @media (max-width: 820px) {

@@ -77,4 +77,6 @@ export function initGroups(key) {
       try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* not critical */ }
     });
   }
+  document.body.getBoundingClientRect(); // settle the styles first, so only later changes ease
+  document.documentElement.classList.add('ui-ready');
 }
