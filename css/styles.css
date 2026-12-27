@@ -7,7 +7,7 @@
 .status-mode.hand { background: #2f5d8a; }
 .guide-icon { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; flex: none; }
 .grp.turn { background: var(--select-soft); }
-#perspective-controls { display: flex; flex-direction: column; gap: 10px; }
+#perspective-controls, #wrap-info { display: flex; flex-direction: column; gap: 10px; }
 
 /* Overlay */
 .hit { fill: none; stroke: transparent; pointer-events: stroke; cursor: pointer; }
