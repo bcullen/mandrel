@@ -42,15 +42,29 @@ https://bcullen.github.io/mandrel/
   - Moving, flipping or rotating the whole bundle carries its mandrels with it. If another bundle also uses a mandrel, the mandrel stays put and the moved bundle lets go of it.
   - Mandrels are guides: they are saved with the design but not exported. Deleting one keeps the shapes of the bundles wrapped round it.
 - Export: download an `.svg` file, or copy the SVG code. Hidden bundles and mandrels are left out.
-- Share: the link button beside **Export** (or **Copy share link** in the Export menu) copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([js/share.js](js/share.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
-- Your current design is autosaved in the browser. Save named designs from the Designs menu; *Open saved designs* lists them with previews, to open, rename or delete.
+- Share: the link button beside **Export** (or **Copy share link** in the Export menu) copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([link.js](https://github.com/bcullen/tool-ui/blob/main/js/link.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
+- Your current design is autosaved in the browser. Until you save it, it has a generated placeholder name, shown in italics, which Save suggests. Save named designs from the Designs menu; *Open saved designs* lists them with previews, to open, rename or delete.
+
+## Furl
+
+A companion generator, at https://bcullen.github.io/furl/, for wide flowing ribbons cut into many touching bands of color. Each app links to the other in its top bar. They keep separate saved designs, but share your saved palettes and light or dark theme. Its code is in [its own repo](https://github.com/bcullen/furl).
 
 ## Run locally
 
+The interface code that the two apps share is in a git submodule, [tool-ui](https://github.com/bcullen/tool-ui), so clone with it:
+
 ```sh
+git clone --recurse-submodules https://github.com/bcullen/mandrel.git
+cd mandrel
+git config submodule.recurse true              # git pull updates tool-ui too
+git config push.recurseSubmodules check        # refuse to push before tool-ui is pushed
 npm start          # python3 -m http.server 8000, then open http://localhost:8000
 npm test           # geometry/render unit tests (node --test, no dependencies)
 ```
+
+If `tool-ui/` is empty, run `git submodule update --init`.
+
+`tool-ui/` is pinned to one commit. To get its latest version, run `git submodule update --remote tool-ui`, test, and commit. To change it, see its [README](https://github.com/bcullen/tool-ui#change-it).
 
 ## How the geometry works
 

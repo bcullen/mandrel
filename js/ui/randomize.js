@@ -5,13 +5,14 @@ import { RANDOM_DEFAULTS, RANDOM_LIMITS, sanitizeRandomSettings } from '../rando
 import * as storage from '../storage.js';
 import { $ } from './common.js';
 import { allPalettes } from './colors.js';
+import { icon } from '../../tool-ui/js/icons.js';
 
 let settings = storage.loadRandomSettings();
 
 /** The current randomize settings and the palettes they may draw from, for random.js. */
 export const randomOptions = () => ({ s: settings, palettes: allPalettes() });
 
-const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const CHEV = icon('chevron', 'chev');
 
 // The pane's groups. A control is [kind, key, label, extra]: range (a min–max pair), pct (one
 // percentage), choice (segmented buttons: [value, label] pairs), check, or palette (a select).
@@ -82,7 +83,7 @@ function controlHTML([kind, key, label, extra = {}]) {
 
 function buildPane(pane) {
   pane.innerHTML = `<div class="rnd-head"><h2>Randomize settings</h2>
-      <button type="button" class="mini" id="rnd-close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+      <button type="button" class="mini" id="rnd-close" title="Close" aria-label="Close">${icon('close')}</button>
     </div>
     <div class="rnd-body">${GROUPS.map(([name, controls]) => `
       <details class="grp" id="rgrp-${name.toLowerCase()}" open>
