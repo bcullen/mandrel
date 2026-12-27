@@ -5,7 +5,7 @@
 .status-mode.pen { background: #9a4a12; }
 .status-mode.mandrel { background: #1e6b4f; }
 .status-mode.hand { background: #2f5d8a; }
-.guide-icon { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.8; flex: none; }
+.guide-icon { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; flex: none; }
 .grp.turn { background: var(--select-soft); }
 
 /* Overlay */
