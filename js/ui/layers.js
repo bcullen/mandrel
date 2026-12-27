@@ -5,6 +5,7 @@ import { randomBundle, ensureVanishingPoint } from '../random.js';
 import { randomOptions } from './randomize.js';
 import { $, bundleLabel } from './common.js';
 import { createLayerList } from '../../tool-ui/js/layers.js';
+import { icon } from '../../tool-ui/js/icons.js';
 import { setNewBundleSource } from '../editor.js';
 
 /** A new bundle with the Randomize settings: from Layers' + button, or as the Pen tool's style. */
@@ -13,8 +14,8 @@ function newBundle() {
   return randomBundle(d.canvas.width, d.canvas.height, { ...randomOptions(), knockout: true });
 }
 
-const MANDREL_ICON = '<svg class="guide-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2.5"/><path d="M10 12h4M12 10v4"/></svg>';
-const VP_ICON = '<svg class="guide-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v18M3 12h18"/></svg>';
+const MANDREL_ICON = icon('mandrel-guide', 'guide-icon');
+const VP_ICON = icon('vanishing-point', 'guide-icon');
 
 let syncList = () => {};
 let lastSig = '';
