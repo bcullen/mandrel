@@ -1,4 +1,5 @@
-// Ribbons' saved designs in localStorage, apart from Mandrel's. (Saved palettes are shared.)
+// Furl's saved designs in localStorage, apart from Mandrel's. (Saved palettes are shared.) The keys say
+// `ribbons`, the app's first name, so that designs saved under it still open.
 import { createDesignStorage } from '../../js/shared/designs-storage.js';
 import { sanitizeDesign } from './state.js';
 

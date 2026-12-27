@@ -1,4 +1,4 @@
-// Ribbons' share links (see js/shared/link.js for the format).
+// Furl's share links (see js/shared/link.js for the format).
 import { createLinks } from '../../js/shared/link.js';
 import { sanitizeDesign } from './state.js';
 

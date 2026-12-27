@@ -28,7 +28,7 @@ store.init(saved || randomDesign(DEFAULT_CANVAS.width, DEFAULT_CANVAS.height));
 if (!saved || storage.autosaveIsPristine()) markPristine();
 if (shared) openShared(shared);
 
-// A share link pasted into a tab that already has Ribbons open.
+// A share link pasted into a tab that already has Furl open.
 window.addEventListener('hashchange', async () => {
   const d = await takeShared(decodeDesign, onBadLink);
   if (d) openShared(d);

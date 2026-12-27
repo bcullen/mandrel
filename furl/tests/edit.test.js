@@ -96,8 +96,8 @@ test('a design survives the round trip through a link', async () => {
   const d = sanitizeDesign(randomDesign(1200, 1500));
   d.ribbons[0].name = 'Línea 🌈';
   d.ribbons[1].hidden = true;
-  const url = await shareURL(d, 'https://example.com/mandrel/ribbons/?x=1#old');
-  assert.match(url, /^https:\/\/example\.com\/mandrel\/ribbons\/#d=1\.[\w-]+$/);
+  const url = await shareURL(d, 'https://example.com/mandrel/furl/?x=1#old');
+  assert.match(url, /^https:\/\/example\.com\/mandrel\/furl\/#d=1\.[\w-]+$/);
   assert.deepEqual(await decodeDesign(sharedFromHash(new URL(url).hash)), d);
   await assert.rejects(shareURL({ ...d, ribbons: Array(61).fill(d.ribbons[0]) }, url), /too large/);
 });

@@ -1,4 +1,4 @@
-/* Ribbons' own styles, on top of base.css. */
+/* Furl's own styles, on top of base.css. */
 #art [id^="ribbon-"] { cursor: pointer; }
 .ribbon-outline { fill: none; stroke: var(--select); pointer-events: none; }
 .cross-line { fill: none; stroke: var(--select); pointer-events: none; opacity: .8; }

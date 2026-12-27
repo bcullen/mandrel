@@ -45,9 +45,9 @@ https://bcullen.github.io/mandrel/
 - Share: the link button beside **Export** (or **Copy share link** in the Export menu) copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([js/shared/link.js](js/shared/link.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
 - Your current design is autosaved in the browser. Until you save it, it has a generated placeholder name, shown in italics, which Save suggests. Save named designs from the Designs menu; *Open saved designs* lists them with previews, to open, rename or delete.
 
-## Ribbons
+## Furl
 
-A second generator, at https://bcullen.github.io/mandrel/ribbons/, for wide flowing ribbons cut into many touching bands of color. Each app links to the other in its top bar. They keep separate saved designs, but share your saved palettes and light or dark theme.
+A second generator, at https://bcullen.github.io/mandrel/furl/, for wide flowing ribbons cut into many touching bands of color. Each app links to the other in its top bar. They keep separate saved designs, but share your saved palettes and light or dark theme.
 
 - **Randomize all** makes a composition of overlapping ribbons that fan out from a point just off the canvas.
 - Click a ribbon to select it, and drag it to move it. A ribbon has 2–8 **stations** along its length, each with a round handle on either edge and a square one that moves both. **Double-click** the ribbon to add a station; **Delete** removes the selected one.
@@ -58,7 +58,7 @@ A second generator, at https://bcullen.github.io/mandrel/ribbons/, for wide flow
 - With nothing selected: canvas size, background, and the outline round every band.
 - Ribbons often run well past the canvas. **−** shows more of the space around it, to reach their far ends; **0** goes back.
 
-Its code is in [ribbons/js/](ribbons/js/); what the two apps share is in [js/shared/](js/shared/) and [css/base.css](css/base.css).
+Its code is in [furl/js/](furl/js/); what the two apps share is in [js/shared/](js/shared/) and [css/base.css](css/base.css).
 
 ## Run locally
 

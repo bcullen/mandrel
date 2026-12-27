@@ -1,4 +1,4 @@
-// Ribbons' store, and the checks that make an untrusted design (storage, share links) well-formed.
+// Furl's store, and the checks that make an untrusted design (storage, share links) well-formed.
 import { createStore } from '../../js/shared/history.js';
 import { HEX, validId, clampNum, sanitizeCanvas } from '../../js/shared/sanitize.js';
 import { SEQUENCES } from './palettes.js';

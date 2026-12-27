@@ -59,7 +59,7 @@ export function initTopbar() {
     randomize,
   });
   initTheme();
-  $('download').addEventListener('click', () => downloadSVG(renderSVG(store.getDesign()), 'ribbons'));
+  $('download').addEventListener('click', () => downloadSVG(renderSVG(store.getDesign()), 'furl'));
   $('copy').addEventListener('click', () => copySVG(renderSVG(store.getDesign())));
   for (const id of ['copy-link', 'share-btn']) {
     $(id).addEventListener('click', () => copyShareLink(shareURL(store.getDesign(), location.href)));

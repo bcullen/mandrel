@@ -42,8 +42,8 @@ export function renderSVG(design) {
   const box = `width="${width}" height="${height}"`;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" ${box} viewBox="0 0 ${width} ${height}">`,
-    `<clipPath id="ribbons-canvas"><rect ${box}/></clipPath>`,
-    '<g clip-path="url(#ribbons-canvas)">',
+    `<clipPath id="furl-canvas"><rect ${box}/></clipPath>`,
+    '<g clip-path="url(#furl-canvas)">',
     ...(background === 'transparent' ? [] : [`<rect ${box} fill="${background}"/>`]),
     renderRibbons(design),
     '</g>',
