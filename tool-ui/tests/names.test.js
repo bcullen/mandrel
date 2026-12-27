@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeholderName } from '../js/shared/names.js';
+import { placeholderName } from '../js/names.js';
 
 test('placeholder names are two words', () => {
   for (let i = 0; i < 50; i++) assert.match(placeholderName(), /^[A-Z][a-z]+ [A-Z][a-z]+$/);

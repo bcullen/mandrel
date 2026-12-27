@@ -7,7 +7,7 @@ globalThis.localStorage = {
   setItem: (k, v) => mem.set(k, String(v)),
   removeItem: (k) => mem.delete(k),
 };
-const storage = await import('../js/storage.js');
+const storage = await import('../js/designs-storage.js');
 
 beforeEach(() => mem.clear());
 

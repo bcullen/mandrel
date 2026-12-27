@@ -6,11 +6,11 @@ import { SEQUENCES } from './palettes.js';
 import { randomRibbon, uid } from './random.js';
 import { moveRibbon, setWidth, twistAt, widthOf } from './edit.js';
 import { editRibbon, deleteRibbon, deleteStation } from './editor.js';
-import { $, setVal, setSyncAll, bindSlider, syncSlider, bindColorPair, numOrNull, resync, requestSync, initGroups } from '../../js/shared/dom.js';
-import { extendColors } from '../../js/palettes.js';
-import { createLayerList } from '../../js/shared/layers.js';
-import { createPaletteGrid } from '../../js/shared/palette-grid.js';
-import { initCanvasControls, syncCanvasControls } from '../../js/shared/canvas-controls.js';
+import { $, setVal, setSyncAll, bindSlider, syncSlider, bindColorPair, numOrNull, resync, requestSync, initGroups } from '../../tool-ui/js/dom.js';
+import { extendColors } from '../../tool-ui/js/palettes.js';
+import { createLayerList } from '../../tool-ui/js/layers.js';
+import { createPaletteGrid } from '../../tool-ui/js/palette-grid.js';
+import { initCanvasControls, syncCanvasControls } from '../../tool-ui/js/canvas-controls.js';
 
 const label = (design, r) => r.name || `Ribbon ${design.ribbons.indexOf(r) + 1}`;
 const newSeed = () => Math.floor(Math.random() * 0xffffffff);

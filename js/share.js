@@ -1,8 +1,8 @@
-// Mandrel's share links (see shared/link.js for the format).
+// Mandrel's share links (see tool-ui/js/link.js for the format).
 import { sanitizeDesign } from './state.js';
-import { createLinks } from './shared/link.js';
+import { createLinks } from '../tool-ui/js/link.js';
 
-export { sharedFromHash } from './shared/link.js';
+export { sharedFromHash } from '../tool-ui/js/link.js';
 
 const MAX_BUNDLES = 100;
 const MAX_MANDRELS = 200;

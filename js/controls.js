@@ -3,7 +3,7 @@
 // a bundle (with its selected turn pinned at the top), or, with nothing selected, the canvas.
 import * as store from './state.js';
 import { $, setSyncAll, bundleLabel } from './ui/common.js';
-import { initGroups } from './shared/dom.js';
+import { initGroups } from '../tool-ui/js/dom.js';
 import { initTopbar, syncTopbar } from './ui/topbar.js';
 import { initCanvasPanel, syncCanvasPanel } from './ui/canvas-panel.js';
 import { initLayers, syncLayers, inspectorKind } from './ui/layers.js';

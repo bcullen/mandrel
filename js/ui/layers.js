@@ -1,10 +1,10 @@
-// Layers: every bundle (see shared/layers.js) and every guide (mandrels, the vanishing point).
+// Layers: every bundle (see tool-ui/js/layers.js) and every guide (mandrels, the vanishing point).
 import * as store from '../state.js';
 import { isAimed } from '../state.js';
 import { randomBundle, ensureVanishingPoint } from '../random.js';
 import { randomOptions } from './randomize.js';
 import { $, bundleLabel } from './common.js';
-import { createLayerList } from '../shared/layers.js';
+import { createLayerList } from '../../tool-ui/js/layers.js';
 import { setNewBundleSource } from '../editor.js';
 
 /** A new bundle with the Randomize settings: from Layers' + button, or as the Pen tool's style. */

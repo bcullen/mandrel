@@ -1,7 +1,7 @@
 // Edits to a ribbon's shape, without the DOM. Each changes the ribbon in place.
 import { pointAt } from './geometry.js';
 import { LIMITS } from './state.js';
-import { flipPoints, rotatePoints } from '../../js/geometry.js';
+import { flipPoints, rotatePoints } from '../../tool-ui/js/points.js';
 
 export const middle = ({ a, b }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 export const widthOf = ({ a, b }) => Math.hypot(b.x - a.x, b.y - a.y);

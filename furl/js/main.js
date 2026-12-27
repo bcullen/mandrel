@@ -6,9 +6,9 @@ import { randomDesign } from './random.js';
 import { initEditor } from './editor.js';
 import { initPanels } from './panels.js';
 import { initTopbar } from './topbar.js';
-import { toast } from '../../js/shared/output.js';
-import { takeShared } from '../../js/shared/link.js';
-import { markPristine, openShared } from '../../js/shared/designs.js';
+import { toast } from '../../tool-ui/js/output.js';
+import { takeShared } from '../../tool-ui/js/link.js';
+import { markPristine, openShared } from '../../tool-ui/js/designs.js';
 
 storage.setErrorHandler((msg) => toast(msg, 'error'));
 const onBadLink = () => toast('This share link is damaged or can’t be read', 'error');

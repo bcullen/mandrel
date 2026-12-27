@@ -4,8 +4,8 @@ import * as store from './state.js';
 import { renderRibbons } from './render.js';
 import { bandPath } from './geometry.js';
 import { middle, widthOf, flowAt, moveRibbon, moveStation, addStation, removeStation, flipRibbon, rotateRibbon } from './edit.js';
-import { $ } from '../../js/shared/dom.js';
-import { toast } from '../../js/shared/output.js';
+import { $ } from '../../tool-ui/js/dom.js';
+import { toast } from '../../tool-ui/js/output.js';
 
 const GRID = 20;
 const SLOP = 3; // px the pointer can wander in a click

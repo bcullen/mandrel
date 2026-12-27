@@ -1,4 +1,4 @@
-/* Shared by Mandrel and Furl: theme, layout, controls, menus and dialogs. */
+/* Shared by the tools: theme, layout, controls, menus and dialogs. */
 :root {
   --ui-bg: #eaecef;
   --bar: #f7f8fa;
@@ -347,7 +347,7 @@ p.small { margin: 0; }
 .ui-ready :is(.panel, .head-actions, .grp, .grp-body > *) { transition: opacity var(--slow) var(--ease); }
 @starting-style { .ui-ready :is(.panel, .head-actions, .grp, .grp-body > *) { opacity: 0; } }
 
-/* Switching theme cross-fades the page (js/ui/theme.js). */
+/* Switching theme cross-fades the page (js/theme.js). */
 ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) {
   animation-duration: var(--slow); animation-timing-function: var(--ease);
 }

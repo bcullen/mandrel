@@ -4,11 +4,11 @@ import * as store from '../state.js';
 import { noNewFold, noNewFoldAll } from '../render.js';
 import { warnFold, rememberDiameter } from '../editor.js';
 import { wrapRun } from '../mandrel.js';
-import { resync } from '../shared/dom.js';
+import { resync } from '../../tool-ui/js/dom.js';
 
 export {
   $, HEX, setVal, setSyncAll, requestSync, resync, numOrNull, bindColorPair, bindSlider, syncSlider, setChecked,
-} from '../shared/dom.js';
+} from '../../tool-ui/js/dom.js';
 
 /** Mutate the selected bundle. Changes that would make its lines fold over themselves are refused. */
 export function editBundle(fn, key) {

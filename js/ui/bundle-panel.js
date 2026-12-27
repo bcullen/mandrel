@@ -6,7 +6,7 @@ import { pointScale } from '../render.js';
 import { randomBundle, ensureVanishingPoint, uid } from '../random.js';
 import { randomOptions } from './randomize.js';
 import { toast } from '../export.js';
-import { extendColors } from '../palettes.js';
+import { extendColors } from '../../tool-ui/js/palettes.js';
 import { allPalettes } from './colors.js';
 import {
   $, setVal, numOrNull, editBundle, bindSlider, syncSlider, bundleOrigin, setChecked, requestSync,

@@ -1,6 +1,6 @@
 // Color sequences for ribbons. Each is a loop: a ribbon takes a run of neighboring colors from it, so
 // the odd contrasting color becomes a thin accent among gradual changes.
-import { PALETTES } from '../../js/palettes.js';
+import { PALETTES } from '../../tool-ui/js/palettes.js';
 
 const seq = (name, bg, colors) => ({ name, bg, colors: colors.split(' ').map((c) => `#${c}`) });
 

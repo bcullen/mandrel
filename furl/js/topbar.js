@@ -5,11 +5,11 @@ import * as storage from './storage.js';
 import { renderSVG } from './render.js';
 import { randomDesign } from './random.js';
 import { shareURL } from './share.js';
-import { $ } from '../../js/shared/dom.js';
-import { initDesigns, saveDesign } from '../../js/shared/designs.js';
-import { downloadSVG, copySVG, copyShareLink } from '../../js/shared/output.js';
-import { initMenu } from '../../js/ui/menus.js';
-import { initTheme } from '../../js/ui/theme.js';
+import { $ } from '../../tool-ui/js/dom.js';
+import { initDesigns, saveDesign } from '../../tool-ui/js/designs.js';
+import { downloadSVG, copySVG, copyShareLink } from '../../tool-ui/js/output.js';
+import { initMenu } from '../../tool-ui/js/menus.js';
+import { initTheme } from '../../tool-ui/js/theme.js';
 
 /** A new design on the same canvas; the outline and a transparent background are choices to keep. */
 function randomize({ canvas, outline }) {

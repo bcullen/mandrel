@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RANDOM_DEFAULTS, sanitizeRandomSettings, randomDesign, randomBundle } from '../js/random.js';
 import { sanitizeDesign } from '../js/state.js';
-import { PALETTES } from '../js/palettes.js';
+import { PALETTES } from '../tool-ui/js/palettes.js';
 
 const runs = (n, fn) => { for (let i = 0; i < n; i++) fn(); };
 

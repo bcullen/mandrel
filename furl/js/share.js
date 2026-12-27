@@ -1,5 +1,5 @@
-// Furl's share links (see js/shared/link.js for the format).
-import { createLinks } from '../../js/shared/link.js';
+// Furl's share links (see tool-ui/js/link.js for the format).
+import { createLinks } from '../../tool-ui/js/link.js';
 import { sanitizeDesign } from './state.js';
 
 const MAX_RIBBONS = 60;

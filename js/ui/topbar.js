@@ -3,10 +3,10 @@
 import * as store from '../state.js';
 import { downloadSVG, copySVG, copyShareLink } from '../export.js';
 import { $ } from './common.js';
-import { initMenu } from './menus.js';
+import { initMenu } from '../../tool-ui/js/menus.js';
 import { initDesigns, saveDesign } from './designs.js';
 import { initRandomizePane } from './randomize.js';
-import { initTheme } from './theme.js';
+import { initTheme } from '../../tool-ui/js/theme.js';
 
 function openShortcuts() {
   const dlg = $('keys-dialog');

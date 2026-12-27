@@ -1,9 +1,9 @@
 // Mandrel's export: a design as an SVG file, SVG code or a share link.
 import { renderSVG } from './render.js';
 import { shareURL } from './share.js';
-import * as output from './shared/output.js';
+import * as output from '../tool-ui/js/output.js';
 
-export { toast } from './shared/output.js';
+export { toast } from '../tool-ui/js/output.js';
 
 export const downloadSVG = (design) => output.downloadSVG(renderSVG(design), 'mandrel');
 export const copySVG = (design) => output.copySVG(renderSVG(design));

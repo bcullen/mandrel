@@ -5,7 +5,7 @@ import { ribbonLine, pointAt } from '../js/geometry.js';
 import { randomDesign, randomRibbon } from '../js/random.js';
 import { sanitizeDesign, LIMITS } from '../js/state.js';
 import { shareURL, decodeDesign } from '../js/share.js';
-import { sharedFromHash } from '../../js/shared/link.js';
+import { sharedFromHash } from '../../tool-ui/js/link.js';
 
 const st = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
 const flat = () => ({ stations: [st(0, 0, 0, 100), st(200, 0, 200, 100), st(400, 0, 400, 100)] });

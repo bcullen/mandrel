@@ -5,7 +5,7 @@ import { initControls, markPristine, openShared } from './controls.js';
 import * as storage from './storage.js';
 import { toast } from './export.js';
 import { decodeDesign } from './share.js';
-import { takeShared } from './shared/link.js';
+import { takeShared } from '../tool-ui/js/link.js';
 
 storage.setErrorHandler((msg) => toast(msg, 'error'));
 

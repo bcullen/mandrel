@@ -1,7 +1,7 @@
 // The Colors group of the bundle inspector: one swatch per line, reverse/shuffle, and the palettes.
 import * as store from '../state.js';
-import { PALETTES, paletteColors } from '../palettes.js';
-import { createPaletteGrid, withSaved } from '../shared/palette-grid.js';
+import { PALETTES, paletteColors } from '../../tool-ui/js/palettes.js';
+import { createPaletteGrid, withSaved } from '../../tool-ui/js/palette-grid.js';
 import { $, setVal, editBundle, requestSync } from './common.js';
 
 let lastSwatchSig = '';

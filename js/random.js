@@ -1,6 +1,6 @@
 // Random design generator: bundles enter from one edge, make a few turns, and exit another. What it
 // varies, and over what ranges, comes from the randomize settings (RANDOM_DEFAULTS, below).
-import { PALETTES, paletteColors } from './palettes.js';
+import { PALETTES, paletteColors } from '../tool-ui/js/palettes.js';
 import { SCHEMA_VERSION, defaultVanishingPoint } from './state.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);

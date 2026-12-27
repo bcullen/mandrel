@@ -1,6 +1,6 @@
 // Furl's store, and the checks that make an untrusted design (storage, share links) well-formed.
-import { createStore } from '../../js/shared/history.js';
-import { HEX, validId, clampNum, sanitizeCanvas } from '../../js/shared/sanitize.js';
+import { createStore } from '../../tool-ui/js/history.js';
+import { HEX, validId, clampNum, sanitizeCanvas } from '../../tool-ui/js/sanitize.js';
 import { SEQUENCES } from './palettes.js';
 
 export const SCHEMA_VERSION = 1;

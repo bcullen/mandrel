@@ -42,7 +42,7 @@ https://bcullen.github.io/mandrel/
   - Moving, flipping or rotating the whole bundle carries its mandrels with it. If another bundle also uses a mandrel, the mandrel stays put and the moved bundle lets go of it.
   - Mandrels are guides: they are saved with the design but not exported. Deleting one keeps the shapes of the bundles wrapped round it.
 - Export: download an `.svg` file, or copy the SVG code. Hidden bundles and mandrels are left out.
-- Share: the link button beside **Export** (or **Copy share link** in the Export menu) copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([js/shared/link.js](js/shared/link.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
+- Share: the link button beside **Export** (or **Copy share link** in the Export menu) copies a URL that opens an editable copy of the design, including mandrels, bundle names and hidden bundles. The whole design is compressed into the link itself ([tool-ui/js/link.js](tool-ui/js/link.js)), so nothing is uploaded and links don't expire; later edits need a new link. Opening one offers to save your unsaved work first.
 - Your current design is autosaved in the browser. Until you save it, it has a generated placeholder name, shown in italics, which Save suggests. Save named designs from the Designs menu; *Open saved designs* lists them with previews, to open, rename or delete.
 
 ## Furl
@@ -58,7 +58,7 @@ A second generator, at https://bcullen.github.io/mandrel/furl/, for wide flowing
 - With nothing selected: canvas size, background, and the outline round every band.
 - Ribbons often run well past the canvas. **−** shows more of the space around it, to reach their far ends; **0** goes back.
 
-Its code is in [furl/js/](furl/js/); what the two apps share is in [js/shared/](js/shared/) and [css/base.css](css/base.css).
+Its code is in [furl/js/](furl/js/); what the two apps share is in [tool-ui/](tool-ui/).
 
 ## Run locally
 

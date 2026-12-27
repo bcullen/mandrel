@@ -1,8 +1,8 @@
 // Store: the design (persisted, undoable) plus UI selection (neither persisted nor undone).
-import { PALETTES, paletteColors } from './palettes.js';
+import { PALETTES, paletteColors } from '../tool-ui/js/palettes.js';
 import { solveWraps, MAX_DIAMETER } from './mandrel.js';
-import { createStore } from './shared/history.js';
-import { HEX, validId, clampNum, sanitizeCanvas } from './shared/sanitize.js';
+import { createStore } from '../tool-ui/js/history.js';
+import { HEX, validId, clampNum, sanitizeCanvas } from '../tool-ui/js/sanitize.js';
 
 export const SCHEMA_VERSION = 1;
 /** Range of a point's width scale in perspective mode (5%–400%). */

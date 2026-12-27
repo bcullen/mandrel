@@ -3,7 +3,7 @@
 import * as store from '../state.js';
 import { isAimed } from '../state.js';
 import { $, setVal, numOrNull, moveVanishingPoint, requestSync } from './common.js';
-import { initCanvasControls, syncCanvasControls } from '../shared/canvas-controls.js';
+import { initCanvasControls, syncCanvasControls } from '../../tool-ui/js/canvas-controls.js';
 
 /** Stretch the design to a new canvas size. */
 function scale(d, sx, sy) {
