@@ -18,77 +18,36 @@
       document.documentElement.dataset.theme = t;
     })();
   </script>
+  <!-- Draws the page before it is first shown, where the browser supports `blocking`. -->
+  <script type="module" src="js/main.js" blocking="render"></script>
 </head>
 <body>
   <div class="app">
-    <!-- Top bar: the design as a whole (file, history, canvas, export). -->
+    <!-- Top bar: js/page.js adds the rest, on both sides of this. -->
     <header class="topbar">
-      <div class="brand">
-        <img src="favicon.svg" width="22" height="22" alt="">
-        <h1>Mandrel</h1>
-      </div>
-      <a class="app-link" href="https://bcullen.github.io/furl/" title="Flowing ribbon generator">Furl</a>
-      <div class="menu-wrap">
-        <button id="designs-btn" class="btn ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="designs-menu" title="Save and open designs">
-          <span id="design-name"></span>
-          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div id="designs-menu" class="menu" role="menu" aria-label="Design" hidden>
-          <button role="menuitem" id="design-save">Save<kbd>⌘S</kbd></button>
-          <button role="menuitem" id="design-save-as">Save as…</button>
-          <button role="menuitem" id="design-open">Open saved designs…</button>
-          <p class="menu-note">Your current design is also autosaved in this browser.</p>
-        </div>
-      </div>
-      <span class="sep" aria-hidden="true"></span>
-      <button id="undo" class="btn ghost icon" title="Undo (⌘Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-      <button id="redo" class="btn ghost icon" title="Redo (⇧⌘Z)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
-      <span class="spacer"></span>
-      <button id="canvas-chip" class="btn ghost" title="Canvas size and background">
-        <span id="canvas-chip-swatch" class="chip-swatch" aria-hidden="true"></span>
-        <span id="canvas-chip-size">1600 × 900</span>
-      </button>
-      <button id="randomize-all" class="btn" title="Replace everything with a new random design" aria-label="Randomize all">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path class="dots" d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01"/></svg>
-        <span class="label">Randomize all</span>
-      </button>
       <div class="menu-wrap">
         <button id="random-settings-btn" class="btn icon" title="Randomize settings" aria-label="Randomize settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="random-pane">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
         </button>
         <div id="random-pane" class="menu right rnd-pane" role="dialog" aria-label="Randomize settings" hidden></div>
       </div>
-      <button id="share-btn" class="btn icon" title="Copy share link" aria-label="Copy share link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L11.8 5.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button>
-      <div class="menu-wrap">
-        <button id="export-btn" class="btn primary" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-          Export
-          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div id="export-menu" class="menu right" role="menu" aria-label="Export" hidden>
-          <button role="menuitem" id="download">Download SVG</button>
-          <button role="menuitem" id="copy">Copy SVG code</button>
-          <button role="menuitem" id="copy-link">Copy share link</button>
-          <p class="menu-note">SVGs leave out mandrels and hidden bundles. A share link opens an editable copy of the whole design, including both.</p>
-        </div>
-      </div>
     </header>
 
     <!-- Tool rail: how clicks on the canvas behave, plus transforms of the selected bundle. -->
     <nav class="rail" aria-label="Tools">
-      <button class="tool" data-tool="select" aria-pressed="true" title="Select (V)" aria-label="Select tool (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.2 1.6L10 19z"/></svg></button>
+      <button class="tool" data-tool="select" aria-pressed="true" title="Select (V)" aria-label="Select tool (V)"><svg data-icon="select"></svg></button>
       <button class="tool" data-tool="pen" aria-pressed="false" title="Pen: click points to draw a new bundle (P)" aria-label="Pen tool (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
       <button class="tool" data-tool="point" aria-pressed="false" title="Point: click a bundle to add a turn (A)" aria-label="Point tool (A)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg></button>
       <button class="tool" data-tool="mandrel" aria-pressed="false" title="Mandrel: draw a circle to bend round (M)" aria-label="Mandrel tool (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="3.5"/><path d="M4 21v-7a8 8 0 0 1 16 0v7"/></svg></button>
-      <button class="tool" data-tool="hand" aria-pressed="false" title="Hand: drag to move all bundles as one (H)" aria-label="Hand tool (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg></button>
+      <button class="tool" data-tool="hand" aria-pressed="false" title="Hand: drag to move all bundles as one (H)" aria-label="Hand tool (H)"><svg data-icon="hand"></svg></button>
       <span class="rail-sep" aria-hidden="true"></span>
-      <button class="tool" data-action="flip-h" title="Flip horizontally" aria-label="Flip horizontally"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6 3 18h6z"/><path d="M15 6l6 12h-6z"/></svg></button>
-      <button class="tool" data-action="flip-v" title="Flip vertically" aria-label="Flip vertically"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" stroke-dasharray="2 2"/><path d="M6 9 18 3v6z"/><path d="M6 15l12 6v-6z"/></svg></button>
-      <button class="tool" data-action="rotate-ccw" title="Rotate −15°" aria-label="Rotate 15 degrees counterclockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 17"/></svg></button>
-      <button class="tool" data-action="rotate-cw" title="Rotate +15°" aria-label="Rotate 15 degrees clockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6"/><path d="M19.5 10A8 8 0 1 0 18 17"/></svg></button>
+      <button class="tool" data-action="flip-h" title="Flip horizontally" aria-label="Flip horizontally"><svg data-icon="flip-h"></svg></button>
+      <button class="tool" data-action="flip-v" title="Flip vertically" aria-label="Flip vertically"><svg data-icon="flip-v"></svg></button>
+      <button class="tool" data-action="rotate-ccw" title="Rotate −15°" aria-label="Rotate 15 degrees counterclockwise"><svg data-icon="rotate-ccw"></svg></button>
+      <button class="tool" data-action="rotate-cw" title="Rotate +15°" aria-label="Rotate 15 degrees clockwise"><svg data-icon="rotate-cw"></svg></button>
       <span class="rail-fill" aria-hidden="true"></span>
-      <button class="tool" id="theme-btn" title="Switch to dark mode" aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-      <button class="tool" id="shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14"/><path d="M12 17.5v.01"/></svg></button>
+      <button class="tool" id="theme-btn" title="Switch to dark mode" aria-label="Switch to dark mode"><svg class="moon" data-icon="moon"></svg><svg class="sun" data-icon="sun"></svg></button>
+      <button class="tool" id="shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg data-icon="help"></svg></button>
     </nav>
 
     <section class="stage-wrap" aria-label="Canvas">
@@ -121,7 +80,7 @@
       <section class="layers" aria-labelledby="layers-title">
         <div class="section-head">
           <h2 id="layers-title">Layers</h2>
-          <button id="bundle-add" class="mini" title="Add a bundle" aria-label="Add a bundle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button id="bundle-add" class="mini" title="Add a bundle" aria-label="Add a bundle"><svg data-icon="plus"></svg></button>
         </div>
         <ul id="bundle-list" class="layer-list" aria-label="Bundles, topmost first"></ul>
         <h3 class="subhead">Guides</h3>
@@ -132,9 +91,9 @@
         <div class="inspector-head">
           <h2 id="inspector-title">Canvas</h2>
           <div id="bundle-actions" class="head-actions">
-            <button id="bundle-dup" class="mini" title="Duplicate" aria-label="Duplicate bundle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
-            <button id="bundle-random" class="mini" title="Randomize this bundle" aria-label="Randomize bundle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path class="dots" d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/></svg></button>
-            <button id="bundle-del" class="mini" title="Delete" aria-label="Delete bundle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+            <button id="bundle-dup" class="mini" title="Duplicate" aria-label="Duplicate bundle"><svg data-icon="duplicate"></svg></button>
+            <button id="bundle-random" class="mini" title="Randomize this bundle" aria-label="Randomize bundle"><svg data-icon="dice"></svg></button>
+            <button id="bundle-del" class="mini" title="Delete" aria-label="Delete bundle"><svg data-icon="trash"></svg></button>
           </div>
         </div>
 
@@ -201,7 +160,7 @@
         <!-- A bundle, and its selected turn. -->
         <div id="panel-bundle" class="panel flush">
           <details id="grp-turn" class="grp turn" open>
-            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span id="turn-title">Turn</span><span class="meta" id="turn-meta"></span></summary>
+            <summary><svg class="chev" data-icon="chevron"></svg><span id="turn-title">Turn</span><span class="meta" id="turn-meta"></span></summary>
             <div class="grp-body">
               <div id="wrap-info">
                 <p class="small" id="wrap-text"></p>
@@ -236,7 +195,7 @@
           </details>
 
           <details id="grp-lines" class="grp" open>
-            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Lines</summary>
+            <summary><svg class="chev" data-icon="chevron"></svg>Lines</summary>
             <div class="grp-body">
               <div class="slider">
                 <label for="lines">Lines</label>
@@ -264,13 +223,13 @@
           </details>
 
           <details id="grp-colors" class="grp" open>
-            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Colors<span class="meta" id="colors-meta"></span></summary>
+            <summary><svg class="chev" data-icon="chevron"></svg>Colors<span class="meta" id="colors-meta"></span></summary>
             <div class="grp-body">
               <div class="row between center">
                 <span class="label">Line colors</span>
                 <span class="row tight">
-                  <button id="colors-reverse" class="mini" title="Reverse" aria-label="Reverse colors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg></button>
-                  <button id="colors-shuffle" class="mini" title="Shuffle" aria-label="Shuffle colors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+                  <button id="colors-reverse" class="mini" title="Reverse" aria-label="Reverse colors"><svg data-icon="reverse"></svg></button>
+                  <button id="colors-shuffle" class="mini" title="Shuffle" aria-label="Shuffle colors"><svg data-icon="shuffle"></svg></button>
                 </span>
               </div>
               <div id="colors" class="swatch-row"></div>
@@ -278,14 +237,14 @@
               <div id="palette-grid" class="palette-grid"></div>
               <form class="row icon-row" id="palette-save-form" hidden>
                 <input id="palette-name" type="text" class="grow" placeholder="Palette name" maxlength="60" aria-label="Palette name" autocomplete="off">
-                <button type="submit" class="btn icon primary" title="Save palette" aria-label="Save palette"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg></button>
-                <button type="button" id="palette-save-cancel" class="btn icon" title="Cancel" aria-label="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+                <button type="submit" class="btn icon primary" title="Save palette" aria-label="Save palette"><svg data-icon="check"></svg></button>
+                <button type="button" id="palette-save-cancel" class="btn icon" title="Cancel" aria-label="Cancel"><svg data-icon="close"></svg></button>
               </form>
             </div>
           </details>
 
           <details id="grp-persp" class="grp">
-            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Perspective
+            <summary><svg class="chev" data-icon="chevron"></svg>Perspective
               <label class="switch" title="Let the bundle’s width change along its path: set a width for each point, and the lines and gaps narrow or fan out between them"><input id="perspective" type="checkbox"><span id="persp-state">Off</span></label>
             </summary>
             <div class="grp-body">
@@ -308,7 +267,7 @@
           </details>
 
           <details id="grp-opts" class="grp">
-            <summary><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Options</summary>
+            <summary><svg class="chev" data-icon="chevron"></svg>Options</summary>
             <div class="grp-body">
               <label class="check" title="Draw a background-colored band under this bundle so it cleanly covers bundles beneath"><input id="knockout" type="checkbox"> Knockout</label>
               <div class="row" title="Position of the bundle’s path (top-left of its turn points). Drag the bundle, or use the arrow keys (Shift for 10px).">
@@ -320,73 +279,8 @@
         </div>
       </section>
 
-      <p class="madeby"><a href="https://brendancullen.com">Brendan made this.</a><br><a class="gh-link" href="https://github.com/bcullen/mandrel" aria-label="Mandrel on GitHub" title="Mandrel on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a> Attribution appreciated but not required.</p>
+      <p class="madeby"><a href="https://brendancullen.com">Brendan made this.</a><br><a class="gh-link" href="https://github.com/bcullen/mandrel" aria-label="Mandrel on GitHub" title="Mandrel on GitHub"><svg width="16" height="16" fill="currentColor" data-icon="github"></svg></a> Attribution appreciated but not required.</p>
     </aside>
   </div>
-
-  <dialog id="save-first-dialog" class="dialog" aria-labelledby="save-first-dialog-title">
-    <h2 id="save-first-dialog-title">Save your current design first?</h2>
-    <p id="save-first-text" class="muted small"></p>
-    <label class="field">Name
-      <input id="save-first-name" type="text" placeholder="Name" maxlength="60">
-    </label>
-    <div class="row dialog-actions">
-      <button type="button" id="save-first-cancel" class="btn">Cancel</button>
-      <button type="button" id="save-first-discard" class="btn">Don’t save</button>
-      <button type="button" id="save-first-save" class="btn primary">Save</button>
-    </div>
-  </dialog>
-
-  <dialog id="name-dialog" class="dialog" aria-labelledby="name-dialog-title">
-    <form method="dialog" id="name-form">
-      <h2 id="name-dialog-title">Save design as</h2>
-      <label class="field">Name
-        <input id="name-input" type="text" placeholder="Name" maxlength="60" autocomplete="off" required>
-      </label>
-      <div class="row dialog-actions">
-        <button type="button" id="name-cancel" class="btn">Cancel</button>
-        <button type="submit" id="name-ok" class="btn primary" value="ok">Save</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="designs-dialog" class="dialog wide" aria-labelledby="designs-dialog-title">
-    <div class="row between center">
-      <h2 id="designs-dialog-title">Saved designs</h2>
-      <button type="button" class="mini" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    </div>
-    <ul id="designs-list" class="designs-list"></ul>
-    <p class="muted small">Your current design is also autosaved in this browser.</p>
-  </dialog>
-
-  <dialog id="keys-dialog" class="dialog wide" aria-labelledby="keys-dialog-title">
-    <div class="row between center">
-      <h2 id="keys-dialog-title">Keyboard shortcuts</h2>
-      <button type="button" class="mini" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    </div>
-    <dl class="keys">
-      <dt><kbd>V</kbd></dt><dd>Select tool: click to select, drag a bundle to move it</dd>
-      <dt><kbd>P</kbd></dt><dd>Pen tool: click to place points and draw a new bundle; double-click, click the last point, or <kbd>Enter</kbd> to finish. <kbd>⌫</kbd> removes the last point, <kbd>Esc</kbd> cancels</dd>
-      <dt><kbd>A</kbd></dt><dd>Point tool: click a bundle to add a turn (drag to bend it)</dd>
-      <dt><kbd>Double-click</kbd></dt><dd>With Select: add a turn to the selected bundle</dd>
-      <dt><kbd>M</kbd></dt><dd>Mandrel tool: click to place, drag outward to size</dd>
-      <dt><kbd>H</kbd></dt><dd>Hand tool: drag anywhere to move all bundles, mandrels and the vanishing point as one (<kbd>Shift</kbd> keeps it horizontal or vertical)</dd>
-      <dt><kbd>Space</kbd></dt><dd>Hold for the Hand tool; let go to go back to the tool you had</dd>
-      <dt><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo</dd>
-      <dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Redo</dd>
-      <dt><kbd>⌘</kbd><kbd>S</kbd></dt><dd>Save the design</dd>
-      <dt><kbd>←↑→↓</kbd></dt><dd>Nudge the selected turn, mandrel or bundle (<kbd>Shift</kbd> ×10)</dd>
-      <dt><kbd>⌫</kbd></dt><dd>Delete the selected turn or mandrel</dd>
-      <dt><kbd>Esc</kbd></dt><dd>Back to the Select tool, then deselect</dd>
-      <dt><kbd>Shift</kbd></dt><dd>While dragging: snap to 45° (mandrel size: 10px steps, width: 5%)</dd>
-      <dt><kbd>Alt</kbd></dt><dd>While dragging: snap to the 20px grid</dd>
-      <dt><kbd>Alt</kbd><kbd>↑↓</kbd></dt><dd>In Layers: move the bundle up or down</dd>
-      <dt><kbd>F2</kbd></dt><dd>In Layers: rename the bundle (or double-click its name)</dd>
-      <dt><kbd>?</kbd></dt><dd>Show this list</dd>
-    </dl>
-  </dialog>
-
-  <div id="toasts" class="toasts" aria-live="polite"></div>
-  <script type="module" src="js/main.js"></script>
 </body>
 </html>

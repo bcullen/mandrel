@@ -4,7 +4,7 @@
 import * as store from './state.js';
 import { $, setSyncAll, bundleLabel } from './ui/common.js';
 import { initGroups } from '../tool-ui/js/dom.js';
-import { initTopbar, syncTopbar } from './ui/topbar.js';
+import { initTopbar } from './ui/topbar.js';
 import { initCanvasPanel, syncCanvasPanel } from './ui/canvas-panel.js';
 import { initLayers, syncLayers, inspectorKind } from './ui/layers.js';
 import { initBundlePanel, syncBundlePanel } from './ui/bundle-panel.js';
@@ -12,13 +12,12 @@ import { initColors, syncColors } from './ui/colors.js';
 import { initPointPanel, syncPointPanel } from './ui/point-panel.js';
 import { initMandrelPanel, syncMandrelPanel } from './ui/mandrel-panel.js';
 
-export { markPristine, openShared } from './ui/designs.js';
+export { markPristine, openShared } from '../tool-ui/js/designs.js';
 
 function sync() {
   const design = store.getDesign();
   if (!design) return;
   const ui = store.getUI();
-  syncTopbar(design);
   syncLayers(design, ui);
 
   const kind = inspectorKind(design, ui);
